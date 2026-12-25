@@ -465,7 +465,7 @@ def finish(chain, rows, fry_mode):
             r["p"][k] = r["p"].get(k, 0) | oil
         if chain in SOBA_SHARED and r["g"] in "mks" and NOODLE.search(r["n"]) and "そば" not in r["n"]:
             r["p"]["N"] = BIT["そば"]
-        r["p"] = {k: v & ~r["u"] for k, v in r["p"].items() if v & ~r["u"]}
+        r["p"] = {k: v & ~r["u"] for k, v in sorted(r["p"].items()) if v & ~r["u"]}      # 並びをそろえて、更新の差分に余計なものを出さない
     by = collections.OrderedDict()
     for r in rows:
         by.setdefault((r["g"], r["n"], r["t"]), []).append(r)

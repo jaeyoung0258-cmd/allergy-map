@@ -395,5 +395,6 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
   .ctl { left: 372px; top: auto; bottom: 0; transform: none; opacity: 1 !important; }
   .page { right: auto; width: 480px; max-width: 100%; box-shadow: var(--lift); }
 }
+@media (max-width: 699px) { .leaflet-control-zoom { display: none; } }        /* 幅の狭い窓では上の札と重なるので出さない */
 @media (max-width: 339px) { .two { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
