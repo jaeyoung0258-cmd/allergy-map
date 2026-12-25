@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>ユノと外食</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="食べられないものを選ぶと、近くのチェーン店で原材料に使っていないメニューがわかる地図。">
+<meta name="description" content="食べられないものを選ぶと、原材料に使っていないメニューのあるチェーン店や、相談できそうなお店がわかる地図。">
 <meta name="robots" content="noindex">
 <meta name="format-detection" content="telephone=no">
 <meta name="color-scheme" content="light only">
@@ -19,7 +19,7 @@
 <link rel="preload" href="fonts/maru-500-core.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/maru-700-core.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/maru-900-head.woff2" as="font" type="font/woff2" crossorigin>
-<script>window.DATA = ["menus", "stores"].map((n) => fetch(`data/${n}.json`));  // 画面を作っている間に取り始めておく</script>
+<script>window.DATA = ["menus", "stores", "spots"].map((n) => fetch(`data/${n}.json`));  // 画面を作っている間に取り始めておく</script>
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="fonts/maru.css">
 <link rel="stylesheet" href="style.css">
@@ -47,7 +47,7 @@
       <div class="seek">
         <div class="field">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-          <input id="q" type="search" placeholder="お店やメニューを探す" aria-label="お店やメニューを探す" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+          <input id="q" type="search" placeholder="駅・お店・料理で探す" aria-label="駅、お店、料理の名前で探す" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
           <button type="button" id="qc" aria-label="入力を消す" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
         </div>
         <button type="button" id="qx" class="plain" hidden>やめる</button>
@@ -87,11 +87,12 @@
 <noscript><p class="wait">この地図を使うにはJavaScriptを有効にしてください。</p></noscript>
 <script>window.APP = {
   tiles: "https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png",
-  credit: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>を加工　店 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>',
+  credit: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>を加工　店 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>, <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture</a>',
   geo: true, sw: true, minZoom: 6, nativeZoom: 18,
 };</script>
 <script src="vendor/leaflet.js"></script>
 <script src="pics.js"></script>
+<script src="guide.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

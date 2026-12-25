@@ -1,6 +1,6 @@
 """公式の表（sources.py の Table）を、アプリが読む形にまとめる。
 
-1品 = {n:名前, g:区分, u:使用ビット, p:{理由:ビット}, x:情報なしビット, t:タグ, a:配慮メニュー, w:[[付いてくるソース, 使用ビット]]}
+1品 = {n:名前, g:区分, u:使用ビット, p:{理由:ビット}, x:情報なしビット, t:タグ, a:配慮メニュー, w:[[付いてくるソース, 使用ビット]], r:[売っている都道府県番号]}
   区分  m=食事 s=サイド k=おこさま w=デザート d=ドリンク c=ソース・調味料
   理由  L=製造ラインを共有 O=揚げ油を共用 o=揚げ油を共用の可能性 T=調理器具を共用 S=工場や店内で触れる可能性
         F=揚げ油の原料 Q=原料に混ざっている可能性 N=そばと同じ湯・器具 G=種類のわからない魚介
@@ -9,6 +9,7 @@ import collections
 import json
 import re
 
+import more
 from common import CANON
 
 BIT = {a: 1 << i for i, a in enumerate(CANON)}
@@ -112,8 +113,13 @@ FRY = re.compile(
     r"(?<!スイート)(?<!ジャーマン)(?<!マッシュ)ポテト(?!サラダ|ソース|のグリル)|揚げた[こい]|揚げあん|春巻|チュロス|ころチキン|くらチキ|ポップコーンシュリンプ|"
     r"シュリンプ|クリスピー|テンダー|鶏から|カレーパン|とろ~りたま|たまフライ")
 NOODLE = re.compile(r"うどん|ラーメン|らーめん|らぁめん|麺|パスタ")
-SUSHI = {"sushiro", "hamazushi", "kurasushi"}
-SOBA_SHARED = {"nakau", "hamazushi", "gusto"}      # 公式に「そばと同じ湯・器具」と書いているチェーン
+SUSHI = {"sushiro", "hamazushi", "kurasushi", "totoya", "kappasushi"}
+SOBA_SHARED = {"nakau", "hamazushi", "gusto"} | more.NOODLE_SOBA      # 公式に「そばと同じ湯・器具」と書いているチェーン
+
+
+for _id, _c in more.CHAINS.items():
+    META.append((_id, *_c["meta"]))
+    SYMBOLS[_id] = _c["sym"]
 
 
 def drop_paren_en(s):
@@ -121,27 +127,48 @@ def drop_paren_en(s):
     return re.sub(r"※.*$", "", s).strip()
 
 
-# ---- チェーンごとの整理。戻り値 (区分, 名前, タグ, 配慮) / None=載せない ------------------------
-FAR = re.compile("^(北海道|西日本|東海3県|九州|四国|中国地方|関西|沖縄|東北)限定 *")
+# ---- 地域限定の品。都道府県番号の並びにして、その地域の店を開いたときだけ出す（負の数は「そこ以外」） ----
+AREA = {"北海道": [1], "東北": [2, 3, 4, 5, 6, 7], "新潟": [15], "栃木": [9], "関西": [25, 26, 27, 28, 29, 30], "四国": [36, 37, 38, 39], "中国地方": [31, 32, 33, 34, 35],
+        "九州": [40, 41, 42, 43, 44, 45, 46], "沖縄": [47], "東海3県": [21, 23, 24],
+        # 東西の境は公表されていないので、中部は西に入れておく（静岡・長野・山梨・新潟は東）
+        "東日本": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 22], "西日本": [16, 17, 18, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+                                                                                    40, 41, 42, 43, 44, 45, 46, 47]}
+AREAS = "|".join(AREA)
+LIMIT = re.compile(rf"^\(?((?:{AREAS})(?:・(?:{AREAS}))*)(限定|以外)\)?\s*")
+
+
+def region(n):
+    """「関西・四国限定」などを品名から外し、(品名, 都道府県番号の並び, 表示用の言葉) を返す。"""
+    m = LIMIT.match(n)
+    if not m:
+        return n, [], ""
+    pref = sorted(p for a in m.group(1).split("・") for p in AREA[a])
+    if m.group(2) == "以外":
+        return n[m.end():], [-p for p in pref], ""
+    return n[m.end():], pref, m.group(1) + "限定"
+
+
+# ---- チェーンごとの整理。戻り値 (区分, 名前, タグ, 配慮, 大きさ, 揚げもの, 地域) の先頭から必要な分 / None=載せない --------
 
 
 def g_sushiro(r, i, rows):
-    n = r["name"]
-    if r["cat"] == "スシロー市場" or FAR.match(n):      # 持ち帰り通販と、静岡で売っていない地域限定品
+    if r["cat"] == "スシロー市場":                        # 持ち帰りの通販
         return None
+    n, pref, area = region(r["name"])
     if n in ("ケチャップ", "国産 本わさび", "大根おろし", "カットレモン") or re.search("ソース$|タレ$|だれ$|マヨネーズ$|塩$", n) and r["cat"] == "サイド":
         return "c", n, "", 0
-    return {"寿司": "m", "サイド": "s", "デザート": "w", "ドリンク": "d", "その他": "c"}[r["cat"]], n, "", 0
+    return {"寿司": "m", "サイド": "s", "デザート": "w", "ドリンク": "d", "その他": "c"}[r["cat"]], n, area, 0, "", 0, pref
 
 
 def g_hamazushi(r, i, rows):
-    n, c, tag = r["name"], r["cat"], ""
+    c = r["cat"]
+    n, pref, tag = region(r["name"])
     m = re.match(r"^\(([^)]*)\)", n)
     if m:
-        if "限定" in m.group(1) and "一部店舗" not in m.group(1):
-            return None                                  # 静岡で売っていない地域限定品
         if "一部店舗" in m.group(1):
             tag = "一部店舗"
+        elif "限定" in m.group(1) or "以外" in m.group(1):
+            return None                                  # どこの店の品かが読み取れない
         n = n[m.end():]
     if "朝食" in c:
         tag = "朝"
@@ -149,7 +176,7 @@ def g_hamazushi(r, i, rows):
         return None
     g = ("c" if "調味料" in c else "d" if re.search("ドリンク|アルコール|はまカフェ", c) else "w" if "デザート" in c
          else "k" if "はまっこ" in c else "s" if "サイド" in c else "m")
-    return g, n, tag, 0
+    return g, n, tag, 0, "", 0, pref
 
 
 def g_kurasushi(r, i, rows):
@@ -329,8 +356,11 @@ def g_zensho(default):
 
 def g_yoshinoya(r, i, rows):
     left, ctx = r["left"], r["ctx"]
-    if r["sheet"] == 3:
-        return None                                      # 地域限定・沖縄限定・持ち帰り専門店
+    if r["sheet"] == 3:                                  # 沖縄の店だけの品。地域名のない「地域限定」と、持ち帰り専門店の品は載せない
+        n = next((x for x in left if x and len(x) > 2 and x not in ("沖縄限定メニュー", "肉2倍盛", "並盛", "大盛", "シングル", "1パック", "100ml")), "")
+        if ctx != "沖縄限定メニュー" or not n or n in ("コカ・コーラ", "さんぴん茶"):
+            return None
+        return ("w" if "ブルーシール" in n else "c" if "ソース" in n and "(" not in n else "m"), n.replace("(沖縄)", ""), "沖縄限定", 0, "", 0, [47]
     tag, size = "", left[-1]
     if r["sheet"] == 1:
         _, a, b, sub, _ = left
@@ -369,7 +399,10 @@ def g_matsuya(r, i, rows):
 
 def g_marugame(r, i, rows):
     g = {"うどん": "m", "うどん弁当": "m", "天ぷら": "s", "ご飯もの": "s", "薬味・トッピング": "c"}[r["cat"]]
-    return ("d" if "ジュース" in r["name"] else g), r["name"], "", 0
+    n, m = r["name"], re.search(r"\s*※九州/沖縄$", r["name"])
+    if m:
+        return g, n[:m.start()], "九州・沖縄限定", 0, "", 0, AREA["九州"] + AREA["沖縄"]
+    return ("d" if "ジュース" in n else g), n, "", 0
 
 
 def g_gomihattin(r, i, rows):
@@ -411,6 +444,9 @@ GROUPERS = {
 }
 
 
+GROUPERS.update({k: more.grouper(k) for k in more.CHAINS})
+
+
 # 朝食やランチの欄に入っていても、それだけでは食事にならないもの
 DESSERT = re.compile(r"パフェ|(?<!ホット)(?<!パン)ケーキ|ヨーグルト|プリン|ゼリー|ガトー|白玉|シャーベット|シナモンロール|あんぱん|(フルーツ|りんご)ワッフル")
 ASIDE = re.compile(r"^【(サイドオーダー|選べるメイン|おかず単品)|^ランチ |^MOおかわり|カプレーゼ$|カレーパン$|^\d個カキフライ$|^ローストチキン\d個$|"
@@ -436,6 +472,9 @@ def meal_or_not(n):
     return "s" if ASIDE.search(bare) else "m"
 
 
+NO_INFO = ("不明", "空欄", "調査中")
+
+
 def convert(chain, table):
     """記号をビットに直す。"""
     kinds, unknown, out = SYMBOLS[chain], collections.Counter(), []
@@ -446,7 +485,7 @@ def convert(chain, table):
             if a == "魚介類":
                 p["G"] |= SEAFOOD
             elif a in BIT:
-                ks = {None} if s.startswith("?") or s in ("不明", "空欄") else {kinds.get(ch) for ch in s}
+                ks = {None} if s.startswith("?") or s in NO_INFO else {kinds.get(ch) for ch in s}
                 if None in ks:
                     x |= BIT[a]
                     unknown[s] += 1
@@ -458,19 +497,22 @@ def convert(chain, table):
         return u, x & ~u, dict(p)
 
     for i, r in enumerate(table.rows):
+        if "?結合" in r["marks"].values():                 # セルがつながっていて読めない行は載せない
+            unknown["読めない行"] += 1
+            continue
         res = GROUPERS[chain](r, i, table.rows)
         if not res or not res[1]:
             continue
         u, x, p = bits(r["marks"])
         g = kid(res[1]) if res[0] == "k" else meal_or_not(res[1]) if res[0] == "m" and chain not in SUSHI else res[0]
-        out.append({"n": res[1], "g": g, "t": res[2], "a": res[3], "u": u, "x": x, "p": p, "size": res[4] if len(res) > 4 else "",
+        out.append({"n": res[1], "g": g, "t": res[2], "a": res[3], "u": u, "x": x, "p": p, "size": res[4] if len(res) > 4 else "", "fry": len(res) > 5 and res[5], "r": res[6] if len(res) > 6 else [],
                     "w": [[re.sub(r"\s*\d+cc|\s*\d+g|【.*?】|\(おこさまハンバーグ用\)", "", n), bits(m)[0]] for n, m in r.get("extra", [])]})
     return out, ALL & ~sum(BIT[a] for a in table.cov), unknown
 
 
 def finish(chain, rows, fry_mode):
     """揚げ油とそばの注意を足し、サイズ違いなどの重複をまとめる。"""
-    fried = [r for r in rows if r["g"] in "mskw" and FRY.search(r["n"])]
+    fried = [r for r in rows if r["g"] in "mskw" and (FRY.search(r["n"]) or r["fry"])]
     oil = 0
     for r in fried:
         oil |= r["u"]
@@ -483,9 +525,9 @@ def finish(chain, rows, fry_mode):
         r["p"] = {k: v & ~r["u"] for k, v in sorted(r["p"].items()) if v & ~r["u"]}      # 並びをそろえて、更新の差分に余計なものを出さない
     by = collections.OrderedDict()
     for r in rows:
-        by.setdefault((r["g"], r["n"], r["t"]), []).append(r)
+        by.setdefault((r["g"], r["n"], r["t"], tuple(r["r"])), []).append(r)
     merged = []
-    for (g, n, _), rs in by.items():
+    for (g, n, *_), rs in by.items():
         sig = collections.OrderedDict()
         for r in rs:
             sig.setdefault(json.dumps([r["u"], r["p"], r["x"], r["w"]], sort_keys=True), []).append(r)
@@ -497,7 +539,7 @@ def finish(chain, rows, fry_mode):
             merged.append(r)
     seen, out = {}, []
     for r in merged:                                     # ランチと通常など、中身が同じものは1つに
-        k = json.dumps([r["n"], r["g"], r["u"], r["p"], r["x"], r["w"]], sort_keys=True)
+        k = json.dumps([r["n"], r["g"], r["u"], r["p"], r["x"], r["w"], r["r"]], sort_keys=True)
         if k in seen:
             seen[k]["t"] = seen[k]["t"] and r["t"] and seen[k]["t"]
             seen[k]["a"] = seen[k]["a"] or r["a"]
@@ -509,7 +551,7 @@ def finish(chain, rows, fry_mode):
 
 def slim(r):
     o = {"n": r["n"], "g": r["g"], "u": r["u"]}
-    for k in ("p", "x", "t", "a", "w"):
+    for k in ("p", "x", "t", "a", "w", "r"):
         if r[k]:
             o[k] = r[k]
     return o

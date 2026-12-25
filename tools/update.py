@@ -14,9 +14,11 @@ import tempfile
 import traceback
 
 import build
+import more_sources
 import sources
 from common import CANON
 
+SOURCES = {**sources.ALL, **more_sources.ALL}
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "data", "menus.json")
 JST = datetime.timezone(datetime.timedelta(hours=9))
 
@@ -37,7 +39,7 @@ def problem(old, new, unknown):
             return sum(1 for r in c["menus"] if r["u"]) / len(c["menus"])
         if abs(rate(old) - rate(new)) > 0.2:
             return "印の付いた商品の割合が大きく変わりました"
-    bad = sum(v for k, v in unknown.items() if k not in ("不明", "空欄"))
+    bad = sum(v for k, v in unknown.items() if k not in build.NO_INFO)
     if bad > n * 0.1:
         return f"知らない記号が多すぎます: {dict(unknown)}"
     return ""
@@ -67,7 +69,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for cid in want:
             try:
-                new, unknown = build.chain_json(cid, sources.ALL[cid](tmp), today)
+                new, unknown = build.chain_json(cid, SOURCES[cid](tmp), today)
                 why = problem(old.get(cid), new, unknown)
                 if why:
                     raise ValueError(why)

@@ -47,8 +47,13 @@ def get(url, path=None, tries=3, **kw):
     raise RuntimeError(f"{url} を取得できません: {err}")
 
 
+# PDFの文字が、部首用の文字や中国の字体になっていることがあるので、日本の字に直す
+GLYPH = str.maketrans("⻘⻄⻑⻨⻝⻩⻤⻁⻭⻲⻯⺟⺠戶黑内⻬黃麥溫鷄戾呂",
+                      "青西長麦食黄鬼虎歯亀竜母民戸黒内斉黄麦温鶏戻呂")
+
+
 def nfkc(s):
-    return unicodedata.normalize("NFKC", s or "")
+    return unicodedata.normalize("NFKC", s or "").translate(GLYPH)
 
 
 def squash(s):
@@ -95,7 +100,13 @@ def covered(cur):
 
 
 def marks_of(cur, row):
-    return {a: sym(row[i]) for i, a in cur.items() if i < len(row) and sym(row[i])}
+    """1行分の記号。セルがつながっていて読めない所は「?結合」にして、使っていない扱い（○）にならないようにする。"""
+    out = {}
+    for i, a in cur.items():
+        v = "?結合" if i >= len(row) or row[i] is None else sym(row[i])
+        if v:
+            out[a] = v
+    return out
 
 
 def grid(path, pages=None):

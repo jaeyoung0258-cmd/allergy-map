@@ -51,6 +51,13 @@ svg { display: block; }
 .plate.care { --disc: var(--care); --rim: rgba(122, 84, 0, .5); color: var(--care-on); }
 .plate.none { --disc: var(--none); color: var(--faint); box-shadow: inset 0 0 0 1.5px var(--faint-rim); }
 
+/* ---- チェーン以外のお店の印。白い丸に料理の絵。緑の輪＝案内あり、黄の点線と「?」＝推測 ---- */
+.bit { position: relative; display: grid; place-items: center; flex: none; border-radius: 50%; background: #fff; border: 3px solid var(--ok-fill); }
+.bit svg { width: 66%; height: 66%; }
+.bit.guess { border: 2.5px dashed #e3ac12; }
+.bit.weak { border-color: var(--faint-rim); }
+.bit i { position: absolute; right: -9%; bottom: -9%; width: 38%; height: 38%; display: grid; place-items: center; border-radius: 50%; background: var(--care); color: var(--care-on); box-shadow: 0 0 0 1.5px #fff; font: 900 .72em/1 var(--display); }
+
 /* ---- 地図 ---- */
 #map { position: absolute; inset: 0; background: var(--ground); font-family: var(--body); z-index: 0; }
 .ctl { position: absolute; z-index: 10; inset: 0 0 auto; height: 0; transform: translate3d(0, var(--edge, 60vh), 0); transition: transform .34s cubic-bezier(.32, .72, 0, 1), opacity .2s; pointer-events: none; }
@@ -106,6 +113,15 @@ svg { display: block; }
 .pin.on .plate.none { font-size: 22px; box-shadow: inset 0 0 0 1.5px var(--faint-rim), 0 0 0 3px #fff, 0 0 0 6.5px var(--faint), 0 3px 14px 5px rgba(52, 60, 44, .35); }
 .pin.on .plate.care { box-shadow: inset 0 0 0 4px var(--disc), inset 0 0 0 5.5px var(--rim), 0 0 0 3px #fff, 0 0 0 6.5px #b07a00, 0 3px 14px 5px rgba(52, 60, 44, .35); }
 .pin.on b { display: block; font-size: 14px; }
+.pin.sp .bit { width: 32px; height: 32px; font-size: 14px; border-width: 2.5px; box-shadow: 0 0 0 1.5px var(--halo), 0 1px 5px 1px rgba(52, 60, 44, .26); }
+.pin.sp .bit.guess { width: 28px; height: 28px; font-size: 13px; border-width: 2px; border-style: solid; border-color: #f0c23a; }
+.pin.sp .bit.guess i { width: 13px; height: 13px; right: -5px; bottom: -4px; font-size: 10px; }
+.pin.sp b { font-size: 11.5px; font-weight: 600; }
+.pin.sp.dot .bit { width: 13px; height: 13px; border-width: 3px; }
+.pin.sp.dot .bit > * { display: none; }
+.pin.sp.on .bit { width: 54px; height: 54px; font-size: 23px; border-width: 4px; box-shadow: 0 0 0 3px #fff, 0 3px 14px 5px rgba(52, 60, 44, .35); }
+.pin.sp.on .bit.guess i { width: 22px; height: 22px; font-size: 15px; }
+.pin.sp.on b { font-size: 14px; font-weight: 700; }
 .me { width: 20px; height: 20px; border-radius: 50%; background: var(--me); border: 3px solid #fff; box-shadow: 0 0 0 7px color-mix(in srgb, var(--me) 22%, transparent), 0 1px 4px rgba(0, 0, 0, .35); }
 
 /* ---- 上げ下げするシート ---- */
@@ -155,9 +171,21 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .lhead { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 2px 0 6px; }
 .lhead h2 { flex: 1 1 auto; font: 900 1.26rem/1.3 var(--display); }
 .seg { flex: none; display: flex; padding: 3px; border-radius: 12px; background: var(--wash); }
-.seg button { position: relative; min-height: 34px; padding: 0 12px; border-radius: 9px; font-size: .84rem; font-weight: 600; color: var(--sub); }
+.seg button { position: relative; min-height: 36px; padding: 0 12px; border-radius: 9px; font-size: .84rem; font-weight: 600; color: var(--sub); }
 .seg button::after { content: ""; position: absolute; inset: -6px 0; }
 .seg button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgba(52, 60, 44, .2); }
+
+.kinds4 { width: 100%; margin: 2px 0 10px; }
+.kinds4 button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 48px; padding: 0 2px; line-height: 1.3; white-space: nowrap; }
+.kinds4 small { font-size: .9em; font-weight: 500; color: var(--sub); }
+.kinds4 button[aria-pressed="true"] { color: var(--pick-ink); background: var(--pick); box-shadow: inset 0 0 0 1.5px var(--fill); }
+.kinds4 button[aria-pressed="true"] small { color: inherit; }
+.morebtn { display: flex; align-items: center; justify-content: center; gap: .6em; width: 100%; min-height: 48px; margin: 8px 0 4px; border-radius: 24px; background: var(--wash); font-weight: 700; font-size: .94rem; }
+.morebtn small { font-weight: 500; font-size: .86em; color: var(--sub); }
+.morebtn:active { background: var(--press); }
+.sec + .note { margin-bottom: 4px; }
+.kinds4 + .sec, .msg + .sec { margin-top: 12px; }
+.lead1 { padding: 2px 0 6px; }
 
 .cards li { position: relative; }
 .cards li + li::before { content: ""; position: absolute; left: 74px; right: 0; top: 0; height: 1px; background: var(--line); }
@@ -165,6 +193,7 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .card:active, .hit:active { background: var(--press); }
 .card .plate { grid-row: 1 / span 3; width: 60px; height: 60px; font-size: 24px; }
 .card .plate.long { font-size: 17px; }
+.card .bit { grid-row: 1 / span 3; width: 56px; height: 56px; margin: 2px; font-size: 24px; }
 .card .nm { font-size: 1.06rem; font-weight: 700; line-height: 1.35; }
 .nm { word-spacing: .18em; }                                     /* 名前と、うしろに続く札のあいだ */
 .nm small { font-size: .86rem; font-weight: 500; color: var(--sub); display: inline-block; }
@@ -172,12 +201,15 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .card .dish { grid-column: 2 / -1; font-size: .92rem; line-height: 1.5; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .dish em { font-style: normal; font-size: .86rem; background: var(--care-bg); color: var(--care-ink); border-radius: 5px; padding: 1px 6px; margin-right: 6px; }
 .card .dish .kid { background: var(--pick); color: var(--pick-ink); font-weight: 700; }
+.card .tags { display: flex; flex-wrap: wrap; gap: 5px 6px; margin-top: 4px; }
+.card .dish.tags em { margin: 0; }
+.card .dish .say { background: var(--wash); color: var(--ink); font-weight: 600; }
 .card .etc { grid-column: 2 / -1; font-size: .85rem; line-height: 1.5; color: var(--sub); display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 1px; }
 .care-t { color: var(--care-ink); }
 .care-t .mk { margin-right: .25em; }
 
 .sec { font: 900 1.12rem/1.4 var(--display); margin: 30px 0 4px; }
-.note { font-size: .88rem; line-height: 1.6; color: var(--sub); }
+.note { text-wrap: pretty; font-size: .88rem; line-height: 1.6; color: var(--sub); }
 .shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 8px; margin-top: 14px; }
 .shelf button { display: flex; flex-direction: column; align-items: center; gap: 7px; font-size: .84rem; font-weight: 600; line-height: 1.3; text-align: center; }
 .shelf .plate { width: 68px; height: 68px; font-size: 26px; }
@@ -215,11 +247,16 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .tip .x svg { background: none; padding: 10px; }
 .tip .from button { background: var(--fill); color: var(--on); }
 .key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px !important; }
-.key span { display: inline-flex; align-items: center; gap: 6px; }
-.key .plate { width: 28px; height: 28px; font-size: 14px; }
+.key > span { display: inline-flex; align-items: center; gap: 6px; }
+.key .plate, .key .bit { width: 28px; height: 28px; font-size: 13px; }
+.key .bit { border-width: 2px; }
 .key .plate:not(.none) { box-shadow: none; }
 
 /* 探した結果 */
+.sec.first { margin-top: 12px; }
+.hit.place { display: flex; align-items: center; gap: 10px; min-height: 56px; }
+.place svg { flex: none; width: 24px; height: 24px; fill: none; stroke: var(--fill); stroke-width: 2.1; stroke-linejoin: round; }
+.under { text-decoration: underline; text-decoration-color: var(--faint-rim); text-decoration-thickness: 2px; text-underline-offset: .3em; }
 .hit { display: block; width: calc(100% + 32px); margin: 0 -16px; padding: 13px 16px; text-align: left; border-bottom: 1px solid var(--line); }
 .hit .top { display: flex; align-items: baseline; gap: 10px; }
 .hit .nm { flex: 1; font-weight: 700; }
@@ -252,7 +289,7 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .x svg { width: 34px; height: 34px; padding: 9px; border-radius: 50%; background: var(--wash); stroke: var(--sub); stroke-width: 2.8; stroke-linecap: round; fill: none; }
 .x:active svg { background: var(--press); }
 .acts { display: flex; gap: 10px; padding: 0 0 14px; }
-.acts a { flex: 1; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 7px; border-radius: 24px; font-size: .94rem; font-weight: 700; text-decoration: none; box-shadow: inset 0 0 0 1.5px var(--faint-rim); }
+.acts a { flex: 1 1 auto; white-space: nowrap; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 7px; border-radius: 24px; font-size: .94rem; font-weight: 700; text-decoration: none; box-shadow: inset 0 0 0 1.5px var(--faint-rim); }
 .acts a.go { background: var(--fill); color: var(--on); box-shadow: none; }
 .acts a:active { opacity: .75; }
 .acts svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -299,6 +336,36 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .fold::after { content: ""; margin-left: auto; width: 9px; height: 9px; border: solid var(--sub); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
 .fold[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
 .fold:active { background: var(--press); }
+/* チェーン以外のお店 */
+.acts { flex-wrap: wrap; }
+.acts.three .go { flex-basis: 100%; }
+.who > .bit.big { width: 62px; height: 62px; font-size: 26px; border-width: 4px; }
+.who > .bit.big.guess { border-width: 3px; }
+.box { padding: 14px 16px 15px; margin: 0 0 12px; border-radius: 16px; background: var(--wash); font-size: .96rem; line-height: 1.6; }
+.box h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 0 9px; font: 900 1.08rem/1.5 var(--display); }
+.box h2 i { font: 700 .74rem/1 var(--body); padding: 5px 9px; border-radius: 9px; background: var(--care); color: var(--care-on); }
+.box h3 { margin: 12px 0 2px; font-size: .9rem; font-weight: 700; }
+.box p + p { margin-top: 6px; }
+.box .note { margin-top: 9px; color: inherit; opacity: .82; }
+.box.yes { background: var(--pick); }
+.box.maybe { background: var(--care-bg); }
+.box .big { margin-top: 4px; font-size: 1.06rem; font-weight: 700; }
+.box dl { margin: 0; }
+.box dt { float: left; clear: left; min-width: 4.6em; padding: 5px .8em 0 0; font-weight: 700; }
+.box dd { margin: 0; padding: 5px 0; overflow: hidden; border-bottom: 1px solid rgba(110, 76, 0, .13); }
+.box dd:last-child { border: 0; }
+.told li { padding: 6px 0; }
+.told li + li { border-top: 1px solid rgba(17, 96, 58, .15); }
+.told b, .told span { display: block; }
+.told span { font-size: .92rem; }
+.box .link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-bottom: -8px; font-weight: 700; color: var(--pick-ink); }
+.box .link svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.box .copy { display: inline-flex; align-items: center; gap: 6px; margin: -7px 0 -7px auto; font: 700 .9rem/1 var(--body); }
+.box .copy svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.said { margin-top: 5px; -webkit-user-select: text; user-select: text; }
+.plus { margin: -2px 0 12px; font-size: .9rem; color: var(--sub); }
+.go2 { padding-bottom: 6px; }
+.go2 .chip { box-shadow: none; background: var(--wash); }
 .date { margin-top: 26px; font-size: .86rem; line-height: 1.65; color: var(--sub); }
 
 /* ---- 全画面のページ（品目を選ぶ・見かた） ---- */
@@ -353,7 +420,8 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .legend + .note { margin-top: 14px; }
 .legend li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 9px 0; align-items: start; font-size: .96rem; line-height: 1.6; }
 .legend .mk { width: 26px; height: 26px; margin: 1px auto 0; }
-.legend .plate { width: 34px; height: 34px; font-size: 15px; }
+.legend .plate, .legend .bit { width: 34px; height: 34px; font-size: 15px; }
+.legend .bit { border-width: 2.5px; }
 .src li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); }
 .src a { min-height: 48px; display: flex; align-items: center; }
 .src span { color: var(--sub); font-size: .86rem; align-self: center; white-space: nowrap; }

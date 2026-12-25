@@ -102,7 +102,8 @@ def saizeriya(tmp):
 
 
 def gusto(tmp):
-    s = soup(get("https://allergy.skylark.co.jp/chart?brand=010016&shop=&usage=1&tab=allergy"))
+    from more_sources import skylark_page
+    s = skylark_page("ガスト", "010016")
     t = Table()
     for sec in s.select(".menu-allergy"):
         cat = clean_name(sec.select_one(".js-menu-allergy-header").get_text(" ", strip=True))

@@ -32,6 +32,7 @@ jobs:
       - name: 公式の表を取り直す
         if: github.event_name != 'push'
         continue-on-error: true
+        timeout-minutes: 45
         run: |
           pip install -q -r tools/requirements.txt
           python tools/update.py
