@@ -196,9 +196,10 @@ def anrakutei(tmp):
         t.updated = max(t.updated, find_date(pdf_text(p), r"(\d{4})/(\d{1,2})/(\d{1,2})\s*改訂"))
         with pdfplumber.open(p) as d:
             for pg in d.pages:
-                for tb in pg.extract_tables():
-                    cur, part = None, ""
-                    for r in tb:
+                words = pg.extract_words()
+                for box in pg.find_tables():
+                    cur, part, top = None, "", ""
+                    for r, line in zip(box.extract(), box.rows):
                         m = heads(["" if "由来" in (c or "") else c for c in r])
                         if is_head(m, 20):
                             cur = m
@@ -207,6 +208,12 @@ def anrakutei(tmp):
                                 part = clean_name("".join(c or "" for c in r))
                                 continue
                             nm, _, more = clean_name(r[0]).partition("※アレルゲンに")      # 欄のないナッツは、分かったものだけ品名に書かれている
+                            c = line.cells[0]                        # 字下げしてある行は、上のおこさまセットの中身
+                            x = min((w["x0"] for w in words if c and c[0] <= w["x0"] < c[2] and c[1] <= (w["top"] + w["bottom"]) / 2 < c[3]), default=0)
+                            if not c or x < c[0] + 8:
+                                top = nm
+                            elif re.match("おこさま|お子様", top):
+                                nm += "(おこさまセットの中身)"
                             t.add(cur, name=nm, cat=title, part=part, marks={**marks_of(cur, r), **{a: "○" for a in listed(more.split("を含")[0])}})
     return t
 

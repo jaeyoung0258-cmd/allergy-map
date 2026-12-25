@@ -458,7 +458,7 @@ ASIDE = re.compile(r"^【(サイドオーダー|選べるメイン|おかず単�
 
 
 # おこさまの欄は食事だけにして、飲みもの・デザート・単品はそれぞれの欄に移す
-KID_MEAL = re.compile(r"ライス|カレー|ラーメン|らーめん|うどん|スパゲティ|ナポリタン|ランチ|プレート|丼|雑炊|リゾット|バーガー|ドッグ|ハンバーグ|ピザ|牛めし|ビビンバ|クッパ|そば|ごぜん|御膳|いろどり|3点")
+KID_MEAL = re.compile(r"焼肉セット|ふりかけごはん|ライス|カレー|ラーメン|らーめん|うどん|スパゲティ|ナポリタン|ランチ|プレート|丼|雑炊|リゾット|バーガー|ドッグ|ハンバーグ|ピザ|牛めし|ビビンバ|クッパ|そば|ごぜん|御膳|いろどり|3点")
 KID = [("s", re.compile(r"^トッピング (?!.*ゼリー)|^単品|ポテトセット|ナゲットセット")), ("d", re.compile(r"^すきすきセット")), ("k", KID_MEAL),
        ("w", re.compile(r"ゼリー|プリン|アイス|ソフト|パンケーキ|フルーツ")), ("d", re.compile(r"ジュース|ミルク|ソーダ|果汁")), ("s", re.compile("."))]
 
@@ -516,6 +516,10 @@ def convert(chain, table):
 
 def finish(chain, rows, fry_mode):
     """揚げ油とそばの注意を足し、サイズ違いなどの重複をまとめる。"""
+    for pat, al in more.CHAINS.get(chain, {}).get("doubt", []):      # 公式の表の中で印が食いちがっていて、書きもれが疑われる品
+        hit = [r for r in rows if re.search(pat, r["n"])]
+        for r in hit:
+            r["p"]["D"] = r["p"].get("D", 0) | sum(BIT[a] for a in al)
     fried = [r for r in rows if r["g"] in "mskw" and (FRY.search(r["n"]) or r["fry"])]
     oil = 0
     for r in fried:
