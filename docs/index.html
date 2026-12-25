@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>アレルギーマップ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="食べられないものを選ぶと、近くのチェーン店で原材料に使っていないメニューがわかる地図。">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1637" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="アレルギーマップ">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://cyberjapandata.gsi.go.jp">
+<link rel="preload" href="fonts/kaisei-sub.woff2" as="font" type="font/woff2" crossorigin>
+<script>window.DATA = ["menus", "stores"].map((n) => fetch(`data/${n}.json`));  // 画面を作っている間に取り始めておく</script>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <!-- 一覧の上端について動く、地図の上のボタンと出典 -->
+  <div class="ctl" id="ctl">
+    <p class="credit" id="credit"></p>
+    <button type="button" id="here" class="round" aria-label="現在地へ動かす">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5 3.8 10.3l7 2.9 2.9 7z"/></svg>
+    </button>
+  </div>
+
+  <button type="button" id="cut" class="cut">
+    <span class="what"><strong id="selText">未選択</strong><span class="rest">を除く</span></span>
+    <span class="edit">変更</span>
+  </button>
+  <button type="button" id="area" class="area" hidden>この範囲で探す</button>
+
+  <!-- お店の一覧。指で上げ下げする -->
+  <section class="sheet" id="home" aria-label="お店の一覧">
+    <div class="grab">
+      <button type="button" class="handle" aria-label="一覧を広げる"></button>
+      <div class="seek">
+        <div class="field">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+          <input id="q" type="search" placeholder="お店やメニューを探す" aria-label="お店やメニューを探す" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+          <button type="button" id="qc" aria-label="入力を消す" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+        </div>
+        <button type="button" id="qx" class="plain" hidden>やめる</button>
+      </div>
+      <div class="tabs" id="genres" role="group" aria-label="お店の種類"></div>
+    </div>
+    <div class="scroll" id="list" tabindex="-1"><p class="wait">読み込んでいます</p></div>
+  </section>
+
+  <!-- お店ごとのメニュー -->
+  <section class="sheet" id="shop" aria-labelledby="shopName" hidden></section>
+
+  <!-- 地図。読み上げやキー操作では一覧のあとに来るように、うしろに置く -->
+  <div id="map" role="group" aria-label="お店の地図"></div>
+  <div class="veil"></div>
+
+  <!-- 食べられないものを選ぶ画面 -->
+  <div class="page" id="pick" role="dialog" aria-modal="true" aria-labelledby="pickTitle" hidden>
+    <div class="scroll">
+      <div class="pbar"><button type="button" id="pickNo" class="plain">やめる</button></div>
+      <h1 id="pickTitle" tabindex="-1">食べられないものは？</h1>
+      <p class="lead">選んだものを使っていないメニューを、近くのお店から探します。</p>
+      <div class="plates" id="plates"></div>
+      <p class="lead small">落花生（ピーナッツ）はナッツ類に入っていません。別に選んでください。</p>
+      <div id="kinds" class="kinds" hidden></div>
+      <div id="others"></div>
+      <p class="lead small">選んだ内容は、このスマートフォンの中だけに保存されます。</p>
+    </div>
+    <div class="foot"><button type="button" id="go" class="main" disabled>品目を選んでください</button></div>
+  </div>
+
+  <!-- 表示の見かた・データの日付 -->
+  <div class="page" id="about" role="dialog" aria-modal="true" aria-labelledby="aboutTitle" hidden></div>
+</div>
+
+<noscript><p class="wait">この地図を使うにはJavaScriptを有効にしてください。</p></noscript>
+<script>window.APP = {
+  tiles: "https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png",
+  credit: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>を加工　店 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>',
+  geo: true, sw: true, minZoom: 6, nativeZoom: 18,
+};</script>
+<script src="vendor/leaflet.js"></script>
+<script src="pics.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

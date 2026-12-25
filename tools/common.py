@@ -1,0 +1,142 @@
+"""アレルゲン名の正規化と、取得・PDF読み取りの共通処理。"""
+import os
+import re
+import time
+import unicodedata
+
+import pdfplumber
+import requests
+
+# 食品表示基準の対象29品目（2026年4月時点：義務9 + 推奨20）。並びは画面の並びと同じ
+CANON = ["卵", "乳", "小麦", "そば", "落花生", "えび", "かに", "くるみ", "カシューナッツ",
+         "アーモンド", "マカダミアナッツ", "ピスタチオ",
+         "ごま", "大豆", "牛肉", "鶏肉", "豚肉", "さけ", "さば", "いか", "いくら", "あわび",
+         "オレンジ", "キウイフルーツ", "バナナ", "もも", "りんご", "やまいも", "ゼラチン"]
+
+ALIAS = {a: a for a in CANON}
+ALIAS.update({
+    "たまご": "卵", "玉子": "卵", "鶏卵": "卵", "乳成分": "乳", "乳製品": "乳", "牛乳": "乳", "ソバ": "そば", "蕎麦": "そば",
+    "ピーナッツ": "落花生", "落花生ピーナッツ": "落花生", "落花生ピーナツ": "落花生", "ピーナツ": "落花生",
+    "エビ": "えび", "海老": "えび", "カニ": "かに", "蟹": "かに", "クルミ": "くるみ", "胡桃": "くるみ",
+    "カシューナツ": "カシューナッツ", "マカデミアナッツ": "マカダミアナッツ", "マカダミア": "マカダミアナッツ",
+    "ゴマ": "ごま", "胡麻": "ごま", "サケ": "さけ", "鮭": "さけ", "サバ": "さば", "鯖": "さば", "イカ": "いか", "イクラ": "いくら",
+    "アワビ": "あわび", "鮑": "あわび", "キウイ": "キウイフルーツ", "キウィ": "キウイフルーツ", "キウィフルーツ": "キウイフルーツ",
+    "モモ": "もも", "桃": "もも", "リンゴ": "りんご", "山芋": "やまいも", "ヤマイモ": "やまいも", "山いも": "やまいも",
+})
+IGNORED = {"魚介類": "魚介類", "まつたけ": "まつたけ", "松茸": "まつたけ", "マツタケ": "まつたけ"}
+DASH = set("-ー－―−–—‐ｰ×")
+
+session = requests.Session()
+session.headers.update({"User-Agent": "Mozilla/5.0 (compatible; allergy-map-family-app/0.1)", "Accept-Language": "ja"})
+
+
+def get(url, path=None, tries=3, **kw):
+    """取得して中身(bytes)を返す。pathを渡すとファイルにも残す。"""
+    err = None
+    for n in range(tries):
+        try:
+            r = session.get(url, timeout=60, **kw)
+            r.raise_for_status()
+            if path:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                open(path, "wb").write(r.content)
+            return r.content
+        except Exception as e:  # noqa: BLE001
+            err = e
+            time.sleep(3 * (n + 1))
+    raise RuntimeError(f"{url} を取得できません: {err}")
+
+
+def nfkc(s):
+    return unicodedata.normalize("NFKC", s or "")
+
+
+def squash(s):
+    """見出し用：縦書きの改行や括弧を取り除いて1語にする。"""
+    s = nfkc(s).replace("|", "ー")
+    for ch in "ｰ―‐−":
+        s = s.replace(ch, "ー")
+    return re.sub(r"[\s()（）\[\]「」【】・,、.／/※*:：]", "", s)
+
+
+def allergen(s):
+    q = squash(s)
+    return ALIAS.get(q) or ALIAS.get(q.replace("-", "ー"))
+
+
+def clean_name(s):
+    s = re.sub(r"\s*\n\s*", "", nfkc(s))
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def sym(s):
+    """セルの記号。横棒や空欄は「使っていない」なので空文字にする。"""
+    s = re.sub(r"\s", "", nfkc(s)).replace("〇", "○").replace("◯", "○")
+    return "" if all(ch in DASH for ch in s) else s
+
+
+def header_map(row):
+    """見出し行なら {列番号: 品目名}。"""
+    m = {}
+    for i, c in enumerate(row):
+        if c:
+            a = allergen(c) or IGNORED.get(squash(c))
+            if a:
+                m[i] = a
+    return m
+
+
+def is_header(m, n=20):
+    return sum(1 for v in m.values() if v in CANON) >= n
+
+
+def covered(cur):
+    return [a for a in CANON if a in cur.values()]
+
+
+def marks_of(cur, row):
+    return {a: sym(row[i]) for i, a in cur.items() if i < len(row) and sym(row[i])}
+
+
+def grid(path, pages=None):
+    """罫線つきPDF表を (ページ番号, 列対応, 行) で返す。見出しは表ごとに読む。"""
+    with pdfplumber.open(path) as pdf:
+        for i, pg in enumerate(pdf.pages, 1):
+            if pages and i not in pages:
+                continue
+            for t in pg.extract_tables():
+                cur = None
+                for r in t:
+                    m = header_map(r)
+                    if is_header(m):
+                        cur = m
+                    elif cur:
+                        yield i, cur, r
+
+
+def pdf_text(path, first=1, last=1):
+    with pdfplumber.open(path) as pdf:
+        return "\n".join(nfkc(p.extract_text() or "") for p in pdf.pages[first - 1:last])
+
+
+def find_date(text, *pats):
+    for p in pats:
+        m = re.search(p, nfkc(text))
+        if m:
+            return "%04d-%02d-%02d" % tuple(int(x) for x in m.groups())
+    return ""
+
+
+class Table:
+    """1チェーン分の公式表。行を足しながら、品目の並びが途中で変わっていないか確かめる。"""
+
+    def __init__(self):
+        self.rows, self.cov, self.updated = [], None, ""
+
+    def add(self, cur_or_cov, **row):
+        cv = covered(cur_or_cov) if isinstance(cur_or_cov, dict) else list(cur_or_cov)
+        if self.cov is None:
+            self.cov = cv
+        elif self.cov != cv:
+            raise ValueError(f"品目の並びが途中で変わりました: {row.get('name')}")
+        self.rows.append(row)

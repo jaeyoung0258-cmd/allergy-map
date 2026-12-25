@@ -1,0 +1,63 @@
+# 毎朝、公式のアレルギー表を取り直してサイトを公開し直す
+name: 公式表の更新と公開
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 19 * * *" # 日本時間 4:17
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        if: github.event_name != 'push'
+        with:
+          python-version: "3.13"
+
+      # 取得に失敗しても、前回のデータのまま公開は続ける
+      - name: 公式の表を取り直す
+        if: github.event_name != 'push'
+        continue-on-error: true
+        run: |
+          pip install -q -r tools/requirements.txt
+          python tools/update.py
+
+      - name: 変わっていれば保存する
+        if: github.event_name != 'push'
+        run: |
+          git add docs/data
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "公式の表を更新"
+            git push
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
