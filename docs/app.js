@@ -102,15 +102,22 @@
     return [...ORDER.filter((n) => list.includes(n) && !(all && NUTS.includes(n))), ...(all ? ["ナッツ類"] : [])].join("・");
   };
   const brief = (list) => { const t = label(list).split("・"); return t.length > 4 ? `${t.slice(0, 3).join("・")}など${list.length}品目` : t.join("・"); };
+  // しゃぶしゃぶの肉や野菜（r.b）は、だしで煮る。選んだ品目が、選べるだしのどれにも入っているか
+  const noSoup = (c) => !!c.soup && c.soup.every((u) => u & mask), soupWhy = (c) => (c.soup.length > 1 ? "どのだしにも入っている" : "だしに入っている");
   // 0=原材料に使っていない 1=混ざる可能性・情報なし 2=使っている
   function judge(r, c) {
     if (r.u & mask) return 2;
+    if (r.b && noSoup(c)) return 1;
     let p = (r.x || 0) | (c.nocover & ~SOFTBIT);
     for (const k in r.p) p |= r.p[k];
     return p & mask ? 1 : 0;
   }
   function reasons(r, c) {
     const out = [];
+    if (r.b && noSoup(c)) {
+      const all = names(c.soup.reduce((a, u) => a & u) & mask);
+      out.push(all.length ? `${label(all)}：${soupWhy(c)}` : `だし：選んだもののどれかが、${soupWhy(c)}`);
+    }
     for (const k in r.p || {}) if (r.p[k] & mask) out.push(`${label(names(r.p[k] & mask))}：${WHY[k]}`);
     const none = ((r.x || 0) | (c.nocover & ~SOFTBIT)) & mask;
     if (none) out.push(`${label(names(none))}：公式の表に情報なし`);
@@ -576,9 +583,12 @@
   // 注意つきの食事の、いちばん多い理由
   function careWhy(c, p) {
     const t = new Map();
-    for (const r of menus(c, p)) if ((r.g === "m" || r.g === "k") && inTime(r) && judge(r, c) === 1) for (const k in r.p || {}) if (r.p[k] & mask) t.set(k, (t.get(k) || 0) + 1);
+    for (const r of menus(c, p)) {
+      if (!"mk".includes(r.g) || !inTime(r) || judge(r, c) !== 1) continue;
+      for (const k in { ...r.p, ...(r.b && noSoup(c) ? { B: 1 } : {}) }) if (k === "B" || r.p[k] & mask) t.set(k, (t.get(k) || 0) + 1);
+    }
     const top = [...t].sort((a, b) => b[1] - a[1])[0];
-    return top ? WHY[top[0]] : "公式の表に情報なし";
+    return !top ? "公式の表に情報なし" : top[0] === "B" ? soupWhy(c) : WHY[top[0]];
   }
   function card(c, s, d) {
     const p = s ? s.p : pref, n = stat(c, p), kid = kids(c, p), [tag, list] = dishes(c, p), names = (l) => l.slice(0, 8).join("、");
@@ -601,7 +611,7 @@
   const cards = (list) => el("ul", { className: "cards" }, list.map((x) => el("li", {}, card(x.s.c, x.s, x.d))));
   function shelf(list) {
     return el("div", { className: "shelf" }, [...list].sort((a, b) => stat(b).ok - stat(a).ok || stat(b).care - stat(a).care)
-      .map((c) => { const n = stat(c); return button({ "aria-label": `${c.name}、${n.say}`, on: { click: () => openChain(c) } }, disc(face(c), n.tone), c.name); }));
+      .map((c) => { const n = stat(c); return button({ "aria-label": `${c.name}、${n.say}`, on: { click: () => openChain(c) } }, disc(face(c), n.tone), c.name.length > 8 ? c.short : c.name); }));
   }
   // チェーン以外のお店のカード。案内がある店は書かれていること、ほかは頼みやすいものを出す
   function spotCard({ s, d }) {
@@ -853,7 +863,8 @@
 
   // ---- お店のメニュー -----------------------------------------------------
   const days = (s) => Math.floor((Date.now() - new Date(`${s}T00:00:00+09:00`)) / 864e5);
-  const md = (s) => { const m = /^\d+-(\d+)-(\d+)$/.exec(s || ""); return m ? `${+m[1]}月${+m[2]}日` : ""; };
+  // 「12月24日」。今年でなければ年も、日がわからなければ月までを書く
+  const md = (s) => { const m = /^(\d+)-(\d+)(?:-(\d+))?$/.exec(s || ""); return m ? `${+m[1] === new Date().getFullYear() ? "" : `${m[1]}年`}${+m[2]}月${m[3] ? `${+m[3]}日` : ""}` : ""; };
 
   function row(r, c, j) {
     const parts = r.n.split(/([(（【][^)）】]*(?:除く|含まず|含みません)[^)）】]*[)）】])/).filter(Boolean)
@@ -959,6 +970,7 @@
 
     const notes = c.notes.filter(([, , only]) => !only || only & mask), old = days(c.fetched), when = md(c.updated);
     if (n.miss.length) notes.push([`${n.miss.length > 1 && n.miss.every((a) => NUTS.includes(a)) ? "一部のナッツ" : n.miss.length > 2 ? `${n.miss.length}品目` : label(n.miss)}は不明`, `${label(n.miss)}は公式の表に載っていないので、判定できません。`]);
+    if (noSoup(c)) notes[c.menus.some((r) => r.b && r.g === "m") ? "unshift" : "push"]([soupWhy(c).replace("だし", "鍋のだし"), `${label(names(c.soup.reduce((a, u) => a & u) & mask)) || "選んだもののどれか"}が、${c.soup.length > 1 ? "どの鍋のだしにも" : "鍋のだしに"}入っています。だしで煮る肉や野菜は「注意」にしています。お湯で煮られるかなどは、お店に聞いてください。`]);
     if (old > 14) notes.unshift([`${old}日前のデータ`, "公式の表をしばらく読み取れていません。必ず公式の表も見てください。"]);
     const where = [s && s.branch, s ? `${origin.label === "この範囲" ? "地図の中心" : origin.label}から${kmText(d)}` : "近くにお店が見つかりません"].filter(Boolean).map((v) => el("span", {}, v));
     const near = s ? branches(c, s) : [], sibs = el("div", { className: "sibs", hidden: true }, el("p", {}, "ほかの店"),
@@ -1106,11 +1118,12 @@
       el("p", { className: "note" }, "どのチェーンも、店内の調理で混ざる可能性があると案内しています。使っていないものを頼むときも、お店のページの黄色い欄を見てください。"),
       el("p", { className: "note", style: "margin-top:8px" }, "工場の製造ラインの共用を公表していないチェーンでは、共用していても「注意」が付きません。"),
       el("p", { className: "note", style: "margin-top:8px" }, "品数は、いま頼めるものを数えています。朝・ランチ・夜だけのメニューは、その時間のときだけ入ります。時間の区切りは店によって少し違います。"),
-      el("p", { className: "note", style: "margin-top:8px" }, "同じ油で揚げる料理に小麦や卵が入っているときは、フライドポテトなども「注意」にしています。"),
+      el("p", { className: "note", style: "margin-top:8px" }, "同じ油で揚げる料理に小麦や卵が入っているときは、フライドポテトなども「注意」にしています。しゃぶしゃぶなどの肉や野菜も、選んだものがどのだしにも入っているときは「注意」です。"),
       el("p", { className: "note", style: "margin-top:8px" }, `チェーン以外のお店のサイトは${md(SP.date)}に読み取りました。サイトのないお店や、画像だけで案内しているお店は、見つけられていないことがあります。静岡県は、メニューのページまで読んで、ほかの県よりくわしく調べています。`),
       el("h2", {}, "公式の表の更新日"),
       el("ul", { className: "src" }, D.chains.map((c) => el("li", {}, el("a", { href: c.url, target: "_blank", rel: "noopener" }, c.name), el("span", {}, md(c.updated) || `取り込み ${md(c.fetched)}`)))),
-      el("p", { className: "note", style: "margin-top:16px" }, "地域限定の品は、その地域のお店にだけ出しています。持ち帰り専用の商品は載せていません。"),
+      el("p", { className: "note", style: "margin-top:16px" }, "地域限定の品は、その地域のお店にだけ出しています。お弁当やおにぎりのお店のほかは、持ち帰り専用の商品を載せていないことがあります。"),
+      el("p", { className: "note", style: "margin-top:8px" }, "サーティワン、いきなりステーキ、あさくま、安楽亭、赤から、八剣伝、すみれ、徳兵衛、四六時中、肉と米は、静岡県のお店だけを確かめました。ほかの県のお店は「案内あり」に出ることがあります。"),
       el("h2", {}, "お店の場所と地図"),
       el("p", { className: "note" }, "新しい店や閉店した店、位置が少しずれている店があります。行く前に、電話かGoogleマップで確認してください。"),
       el("p", { className: "note", style: "margin-top:8px" }, "選んだ品目は、この端末の中だけで使います。地図とお店のデータは、見ている範囲の分だけを読み込みます。住所で探すときは、入れた文字を国土地理院の検索に送ります。"),

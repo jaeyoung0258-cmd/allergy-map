@@ -6,9 +6,12 @@
         F=揚げ油の原料 Q=原料に混ざっている可能性 N=そばと同じ湯・器具 G=種類のわからない魚介
 """
 import collections
+import functools
 import json
+import operator
 import re
 
+import extra
 import more
 from common import CANON
 
@@ -114,9 +117,10 @@ FRY = re.compile(
     r"シュリンプ|クリスピー|テンダー|鶏から|カレーパン|とろ~りたま|たまフライ")
 NOODLE = re.compile(r"うどん|ラーメン|らーめん|らぁめん|麺|パスタ")
 SUSHI = {"sushiro", "hamazushi", "kurasushi", "totoya", "kappasushi"}
-SOBA_SHARED = {"nakau", "hamazushi", "gusto"} | more.NOODLE_SOBA      # 公式に「そばと同じ湯・器具」と書いているチェーン
+SOBA_SHARED = {"nakau", "hamazushi", "gusto"} | more.NOODLE_SOBA | extra.NOODLE_SOBA      # 公式に「そばと同じ湯・器具」と書いているチェーン
 
 
+more.CHAINS.update(extra.CHAINS)
 for _id, _c in more.CHAINS.items():
     META.append((_id, *_c["meta"]))
     SYMBOLS[_id] = _c["sym"]
@@ -454,7 +458,7 @@ ASIDE = re.compile(r"^【(サイドオーダー|選べるメイン|おかず単�
 
 
 # おこさまの欄は食事だけにして、飲みもの・デザート・単品はそれぞれの欄に移す
-KID_MEAL = re.compile(r"ライス|カレー|ラーメン|らーめん|うどん|スパゲティ|ナポリタン|ランチ|プレート|丼|雑炊|リゾット|バーガー|ドッグ|ハンバーグ|ピザ|牛めし|3点")
+KID_MEAL = re.compile(r"ライス|カレー|ラーメン|らーめん|うどん|スパゲティ|ナポリタン|ランチ|プレート|丼|雑炊|リゾット|バーガー|ドッグ|ハンバーグ|ピザ|牛めし|ビビンバ|クッパ|そば|ごぜん|御膳|いろどり|3点")
 KID = [("s", re.compile(r"^トッピング (?!.*ゼリー)|^単品|ポテトセット|ナゲットセット")), ("d", re.compile(r"^すきすきセット")), ("k", KID_MEAL),
        ("w", re.compile(r"ゼリー|プリン|アイス|ソフト|パンケーキ|フルーツ")), ("d", re.compile(r"ジュース|ミルク|ソーダ|果汁")), ("s", re.compile("."))]
 
@@ -505,7 +509,7 @@ def convert(chain, table):
             continue
         u, x, p = bits(r["marks"])
         g = kid(res[1]) if res[0] == "k" else meal_or_not(res[1]) if res[0] == "m" and chain not in SUSHI else res[0]
-        out.append({"n": res[1], "g": g, "t": res[2], "a": res[3], "u": u, "x": x, "p": p, "size": res[4] if len(res) > 4 else "", "fry": len(res) > 5 and res[5], "r": res[6] if len(res) > 6 else [],
+        out.append({"n": res[1], "g": g, "t": res[2], "a": res[3], "u": u, "x": x, "p": p, "size": res[4] if len(res) > 4 else "", "fry": len(res) > 5 and res[5], "r": res[6] if len(res) > 6 else [], "b": res[7] if len(res) > 7 else 0,
                     "w": [[re.sub(r"\s*\d+cc|\s*\d+g|【.*?】|\(おこさまハンバーグ用\)", "", n), bits(m)[0]] for n, m in r.get("extra", [])]})
     return out, ALL & ~sum(BIT[a] for a in table.cov), unknown
 
@@ -537,6 +541,19 @@ def finish(chain, rows, fry_mode):
             if len(sig) > 1 and sizes:                   # サイズで中身が違うときだけサイズ名を付ける
                 r["n"] = f"{n}({'・'.join(sizes)})"
             merged.append(r)
+    if more.CHAINS.get(chain, {}).get("asis"):           # 別の表に同じ名前の品があって、印がちがうときは、どちらかにあれば使っているとみなす
+        same = collections.OrderedDict()
+        for r in merged:
+            k = (r["g"], r["n"], r["t"], tuple(r["r"]))
+            if k not in same:
+                same[k] = r
+                continue
+            o = same[k]
+            o["u"] |= r["u"]
+            o["x"] = (o["x"] | r["x"]) & ~o["u"]
+            o["p"] = {q: v & ~o["u"] for q in sorted({*o["p"], *r["p"]}) if (v := o["p"].get(q, 0) | r["p"].get(q, 0)) & ~o["u"]}
+            o["b"] = max(o["b"], r["b"])
+        merged = list(same.values())
     seen, out = {}, []
     for r in merged:                                     # ランチと通常など、中身が同じものは1つに
         k = json.dumps([r["n"], r["g"], r["u"], r["p"], r["x"], r["w"], r["r"]], sort_keys=True)
@@ -554,6 +571,8 @@ def slim(r):
     for k in ("p", "x", "t", "a", "w", "r"):
         if r[k]:
             o[k] = r[k]
+    if r["b"] == 1:                                      # だしで煮るもの
+        o["b"] = 1
     return o
 
 
@@ -561,6 +580,12 @@ def chain_json(cid, table, fetched):
     """1チェーン分のJSONと、読めなかった記号の数を返す。"""
     _, name, short, genre, url, fry, notes = next(m for m in META if m[0] == cid)
     rows, nocover, unknown = convert(cid, table)
-    menus = [slim(r) for r in finish(cid, rows, fry)]
-    return {"id": cid, "name": name, "short": short, "genre": genre, "url": url, "updated": table.updated, "fetched": fetched,
-            "nocover": nocover, "notes": [[k, s] + [sum(BIT[a] for a in only) for only in rest] for k, s, *rest in notes], "menus": menus}, unknown
+    menus = finish(cid, rows, fry)
+    # 選べるだしごとの、入っている（かもしれない）品目。どのだしも選べないときに、煮るものを「注意」にするために使う
+    soup = sorted({r["u"] | r["x"] | functools.reduce(operator.or_, r["p"].values(), 0) for r in menus if r["b"] == 2})
+    c = {"id": cid, "name": name, "short": short, "genre": genre, "url": url, "updated": table.updated, "fetched": fetched,
+         "nocover": nocover, "notes": [[k, s] + [sum(BIT[a] for a in only) for only in rest] for k, s, *rest in notes]}
+    boil = any(r["b"] == 1 for r in menus)
+    if boil and not soup:
+        unknown["だしが見つからない"] += len(menus)
+    return {**c, **({"soup": soup} if boil else {}), "menus": [slim(r) for r in menus]}, unknown

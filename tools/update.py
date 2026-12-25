@@ -14,11 +14,12 @@ import tempfile
 import traceback
 
 import build
+import extra_sources
 import more_sources
 import sources
 from common import CANON
 
-SOURCES = {**sources.ALL, **more_sources.ALL}
+SOURCES = {**sources.ALL, **more_sources.ALL, **extra_sources.ALL}
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "data", "menus.json")
 JST = datetime.timezone(datetime.timedelta(hours=9))
 

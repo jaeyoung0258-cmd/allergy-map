@@ -5,6 +5,8 @@ CHAINS[id] = {
   sym : 公式の記号の意味
   cats: 公式の区分名 → 区分。上から順に見て、最初に合ったものを使う（None=載せない, "?"=品名から決める）
   names: 品名 → 区分（cats より先に見る）   tags: 区分名か品名 → タグ   fix: 品名の書きかえ   size: 末尾の大きさの表記
+  asis : True なら、食事の欄に入っている品を、品名から分け直さない
+  pot  : （だしの型, だしで煮るものの型）。どちらも「区分|品名」に当てる。選んだ品目がどのだしにも入っているとき、煮るものを「注意」にする
 }
 """
 import re
@@ -65,6 +67,7 @@ CHAINS = {
         ["鍋は具ごとの表示", "しゃぶしゃぶの食べ放題は、肉・野菜・だし・たれをそれぞれ1品として載せています。だしとたれも確認してください。"]],
         fix=[(r"^\[食べ放題\]", "しゃぶしゃぶ：")], cats=[
         ("宴会", None), ("つまみ|サラダ|小丼|お好み", "s"), ("デザート", "w"), ("キッズ", "k"), ("しゃぶしゃぶ", "?s"), (".", "m")],
+        pot=(r"\[食べ放題\]基本\)", r"\[食べ放題\](?!基本\)|生たまご|温泉卵|漬物|キムチ|.*(おろし|ねぎ)$)"),
         names=[(r"^しゃぶしゃぶ：(牛|豚|鶏|ラム)", "m")]),
     "steakgusto": sky("010042", "ステーキガスト", "ステーキガスト", cats=[
         ("サラダバー|トッピング", "?s"), ("ソース", "c"), ("デザート", "w"), ("お子様", "k"), (".", "m")]),
@@ -79,7 +82,8 @@ CHAINS = {
         ("コース", None), ("アペタイザー|トッピング", "?s"), ("キッズ", "k"), ("パンケーキ|デザート", "w"), ("ティー|ドリンク|スムージー", "d"), (".", "m")]),
     "syabuyo": sky("190010", "しゃぶ葉", "しゃぶ葉", "y", extra=[
         ["だしとたれも確認", "食べ放題なので、肉・野菜・だし・たれをそれぞれ1品として載せています。だしとたれは「ソース・調味料」にあります。"]], cats=[
-        ("銀座|限定", None), ("お肉|お寿司", "m"), ("お出汁", "だし"), ("たれ|薬味|調味料|シロップ", "c"), ("デザート|バースデー", "w"), (".", "s")]),
+        ("銀座|限定", None), ("お肉|お寿司", "m"), ("お出汁", "だし"), ("たれ|薬味|調味料|シロップ", "c"), ("デザート|バースデー", "w"), (".", "s")],
+        pot=(r"^お出汁\|(?!薬膳風火鍋セット)", r"^(お肉|野菜|きのこ)\|")),
     "totoya": sky("010006", "魚屋路", "魚屋路", "s", cats=[
         ("お椀|揚げ物|逸品|刺身", "s"), ("お子様", "k"), ("ドリンク", "d"), ("デザート|その他$", "?w"), ("調味料", "c"), (".", "m")]),
     "dennys": {"meta": ("デニーズ", "デニーズ", "f", "https://www.dennys.jp/safety/allergy/", 1, [
@@ -209,9 +213,11 @@ def grouper(cid):
     drop = re.compile(c["drop"]) if c.get("drop") else None
     size = re.compile(c["size"]) if c.get("size") else None
     fry = re.compile(c["fry"]) if c.get("fry") else None
+    soup, boil = (re.compile(p) for p in c["pot"]) if c.get("pot") else (None, None)
 
     def f(r, i, rows):
         n, cat, sz = r["name"], r["cat"], r.get("size", "")
+        pot = 0 if not soup else 2 if soup.search(f"{cat}|{n}") else 1 if boil.search(f"{cat}|{n}") else 0      # 2=だし 1=だしで煮るもの
         if drop and drop.search(n):
             return None
         g = next((g for p, g in cats if p.search(cat)), "?")
@@ -229,7 +235,7 @@ def grouper(cid):
         if g[:1] == "?":                                 # 「?s」＝品名で決まらなければ s
             q = guess(n)
             g = q if q != "m" else g[1:] or ("m" if MEAL.search(n) else "s")
-        elif g == "m" and cid not in ("totoya", "syabuyo", "kappasushi") and not MEAL.search(n):      # 食事の欄に入っている、ごはん単品・トッピング・甘いもの
+        elif g == "m" and not c.get("asis") and cid not in ("totoya", "syabuyo", "kappasushi") and not MEAL.search(n):      # 食事の欄に入っている、ごはん単品・トッピング・甘いもの
             g = guess(n)
         g = next((x for p, x in names if p.search(n)), g)
         if size and (m := size.search(n)):
@@ -241,5 +247,5 @@ def grouper(cid):
         if not tag:
             tag = "朝" if re.search("モーニング|朝食|朝定食|朝ごはん", cat) else "ランチ" if re.search("ランチ|お昼の", cat) else "季節" if re.search("季節|期間限定|フェア", cat) else ""
         low = 1 if re.search("低アレルゲン|アレルギー特定原材料", cat + n) else 0
-        return (g, n, tag, low, sz, 1 if fry and fry.search(n) else 0, r.get("pref") or [])
+        return (g, n, tag, low, sz, 1 if fry and fry.search(n) else 0, r.get("pref") or [], pot)
     return f

@@ -267,13 +267,27 @@ def mos(tmp):
 
 
 # KFCの表は記号が画像で貼られている。画像の中身のハッシュで見分ける
-KFC_MARKS = {"3576c02687": "", "ce971aa1a2": "●", "495800b8e5": "▲"}
+def kfc_mark(pg, g):
+    """印は小さな画像。差し替えのたびに中身のデータが変わるので、形（丸・三角・横棒）で見分ける。"""
+    im = pg.crop((g["x0"], g["top"], g["x1"], g["bottom"]), strict=False).to_image(resolution=300).original.convert("RGB")
+    w, h = im.size
+    im = im.crop((w // 8, h // 8, w - w // 8, h - h // 8))      # ふちにかかる罫線を外す
+    w, h = im.size
+    px = [[im.getpixel((x, y)) for x in range(w)] for y in range(h)]
+    wide = [sum(max(c) < 130 for c in row) for row in px]
+    ys = [y for y, n in enumerate(wide) if n]
+    if not ys:
+        return "?"
+    tall = ys[-1] - ys[0] + 1
+    part = max(tall // 4, 1)
+    top, bottom = max(wide[ys[0]:ys[0] + part]), max(wide[ys[-1] - part + 1:ys[-1] + 1])
+    return "" if tall < h * 0.15 else "▲" if top < bottom * 0.6 else "●" if 0.85 < tall / max(wide) < 1.18 and 0.7 < sum(wide) / (tall * max(wide)) < 0.86 else "?"
 
 
 def kfc(tmp):
     p = os.path.join(tmp, "kfc.pdf")
     get("https://www.kfc.co.jp/api/assets/food-info-allergy", p)
-    t = Table()
+    t, known = Table(), {}
     t.updated = find_date(pdf_text(p), r"(\d{4})/(\d{1,2})/(\d{1,2})\s*現在")
     with pdfplumber.open(p) as pdf:
         for pg in pdf.pages:
@@ -296,7 +310,9 @@ def kfc(tmp):
                         im = [g for g in pg.images if x0 - 1 <= (g["x0"] + g["x1"]) / 2 <= x1 + 1 and y0 - 1 <= (g["top"] + g["bottom"]) / 2 <= y1 + 1]
                         if im:
                             h = hashlib.md5(im[0]["stream"].get_data()).hexdigest()[:10]
-                            v = KFC_MARKS.get(h, "?" + h)
+                            if h not in known:
+                                known[h] = kfc_mark(pg, im[0])
+                            v = known[h]
                         else:
                             v = sym(data[i][col]) if data[i][col] else "?空欄"
                         seen += 1

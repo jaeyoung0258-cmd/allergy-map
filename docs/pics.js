@@ -62,6 +62,8 @@
     noodle: s("#c79a5b", 1.5, "M13 2l5 8M16.5 1.5l3.5 7.8") + p("#f6cf6b", "M4 12c.6-2.8 4-4.3 8-4.3s7.4 1.5 8 4.3z") + s("#fff3c9", 1.2, "M6 11.3c1.5-2 3.5-1.8 4.5-.3M11 11c1.5-2 3.8-1.7 5 .2") + p("#fff", "M12.5 9.2a2.4 2.4 0 0 1 4.5.9l-.2 1.4h-4z") + c("#f2a0a8", 14.8, 10.3, 1) + p("#d9793b", "M2.3 11.7h19.4c0 4.2-2.4 7-5.7 8.1v1.5H8v-1.5c-3.3-1.1-5.7-3.9-5.7-8.1z") + s("#fbe3c4", 1.3, "M5.5 15c1 .9 2 .9 3 0s2-.9 3 0 2 .9 3 0 2-.9 3 0"),
     c: s("#c9c6ba", 1.3, "M8 2.5c-1.2 1.3 1.2 2 0 3.4M12.5 2.5c-1.2 1.3 1.2 2 0 3.4") + s("#e7b98e", 2, "M16.5 10.5h1.8a2.9 2.9 0 0 1 0 5.8h-2.3") + p("#f3cfa9", "M3.5 8.5h13.8v5.7c0 3-2.3 5.3-5.3 5.3H8.8c-3 0-5.3-2.3-5.3-5.3z") + o("#7a4a2c", 10.4, 8.7, 6.9, 1.7) + p("#e7b98e", "M2.5 20.5h15.8v.3c0 .8-.6 1.4-1.4 1.4h-13c-.8 0-1.4-.6-1.4-1.4z"),
     cake: p("#ffe9bd", "M3 13.5 16.5 7.2c2.6.6 4.5 3 4.5 6.3z") + p("#f7d58f", "M3 13.5h18v6.3H3z") + p("#fff", "M3 15.7h18v1.9H3z") + s("#f0b7b0", 1.5, "M3 13.4h18") + p("#e0452d", "M12.5 6.6c-1.9-1-2.3-3.2-.9-4.2 1-.7 2.5-.4 3.2.6.8 1.2.2 3-2.3 3.6z") + s("#5fa845", 1.3, "M13.3 2.5l1.2-1.3"),
+    ice: p("#e3a552", "M6.4 12.2h11.2L12 22.8z") + s("#bf7f33", 1.1, "M9.2 13l3.9 7.4M14.8 13l-3.9 7.4") + c("#f7aebf", 12, 8, 6.3)
+      + p("#f7aebf", "M5.2 9.6c-1 1.8.2 3.8 2 3.4.7 1.2 2.5 1.2 3.2.1.8 1.1 2.4 1.1 3.2 0 .7 1.1 2.5 1.1 3.2-.1 1.8.4 3-1.6 2-3.4z") + s("#fff", 1.6, "M8 6.9c.5-1.4 1.6-2.4 3-2.7") + s("#e0506f", 1.5, "M14.3 6.2h.1M12.2 9.2h.1M16 9.3h.1"),
     bread: p("#d98f42", "M4 10.5C2 9.5 2 5.5 6 5h12c4 .5 4 4.5 2 5.5v8c0 .8-.6 1.5-1.5 1.5h-13c-.9 0-1.5-.7-1.5-1.5z") + p("#fbe3b5", "M5.8 10.2C4.3 9.3 4.3 7 6.8 6.7h10.4c2.5.3 2.5 2.6 1 3.5v7.3c0 .5-.4.9-.9.9H6.7c-.5 0-.9-.4-.9-.9z"),
     lamp: p("#4a4741", "M8.6 2h6.8v2.6H8.6z") + p("#e2533d", "M12 4.2c5 0 8.4 3.3 8.4 7.6S17 19.4 12 19.4 3.6 16.1 3.6 11.8 7 4.2 12 4.2z") + p("#f2765c", "M10.5 4.3C6.5 5 4.9 8.3 4.9 11.8s1.6 6.8 5.6 7.5c-1.7-1.6-2.6-4.3-2.6-7.5s.9-5.9 2.6-7.5z") + s("#bd3d2a", 1.1, "M5.2 8.2h13.6M3.9 11.8h16.2M5.2 15.4h13.6")
       + p("#4a4741", "M8.6 19h6.8v2.4H8.6z") + s("#e0a13a", 1.5, "M12 21.6v1.5"),
@@ -91,5 +93,7 @@
     kfc: "fry", misdo: "donut", cocoichi: "pan", marugame: "udon", hanamaru: "udon", sukesan: "udon", kyubeiya: "udon", sagami: "soba", ringerhut: "noodle", kourakuen: "noodle",
     katsuya: "katsu", matsunoya: "katsu", katsuan: "katsu", tonkara: "katsu", tenya: "ten", gomihattin: "gyoza", bamiyan: "gyoza", saizeriya: "pasta", jollypasta: "pasta",
     yayoiken: "rice", sato: "rice", yumean: "rice", yohei: "rice", aiya: "rice", chawan: "rice", musashino: "c", syabuyo: "pot",
+    dondon: "rice", tenjinya: "ball", shiroku: "rice", sumire: "stick", toriki: "stick", hakkenden: "stick", onyasai: "pot", akakara: "pot", br31: "ice",
+    uotami: "lamp", shirokiya: "lamp", warawara: "lamp", ginji: "lamp", yamauchi: "lamp", sennen: "lamp", fukufuku: "lamp",
   };
 }
