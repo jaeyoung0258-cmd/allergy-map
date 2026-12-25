@@ -7,7 +7,7 @@
   --ok: #17753f; --ok-fill: #1f9150;                            /* 使っていない */
   --care: #ffce3d; --care-on: #4a3300; --care-bg: #fff4d2; --care-ink: #6e4c00;      /* 注意 */
   --ng: #c5351f; --ng-fill: #e0452d; --ng-bg: #ffeee9;          /* 使っている・除く */
-  --faint: #6f7468; --faint-rim: #cdd2c6; --none: #fbfcfa;      /* なし */
+  --faint-rim: #cdd2c6;                                         /* 推測・なし・区切り */
   --me: #0a74ff; --halo: #fff; --ground: #fffffe;
   --lift: 0 1px 3px rgba(52, 60, 44, .14), 0 5px 16px rgba(52, 60, 44, .13);
   --body: "Maru", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif;       /* 書体は fonts/maru.css */
@@ -34,29 +34,26 @@ svg { display: block; }
 :focus-visible { outline: 3px solid var(--me); outline-offset: 2px; }
 [tabindex="-1"]:focus { outline: none; }
 
-/* ---- ○△× ---- */
+/* ---- 料理の印（使っていない・注意・使っている） ---- */
 .mk { width: 1.1em; height: 1.1em; flex: none; display: inline-block; vertical-align: -.2em; }
 .m0 { color: var(--ok); }
 .m1 { color: var(--care-ink); }
 .m2 { color: var(--ng); }
 
-/* ---- お皿。緑＝使っていない食事がある、黄＝注意つきだけ、白＝なし。縁の細い線が皿の見込み ---- */
-.plate {
-  --disc: var(--ok-fill); --rim: rgba(255, 255, 255, .6);
-  display: flex; align-items: center; justify-content: center; flex: none; border-radius: 50%;
-  font: 900 1rem/1 var(--display); font-variant-numeric: lining-nums; font-style: normal;
-  color: #fff; background: var(--disc); box-shadow: inset 0 0 0 4px var(--disc), inset 0 0 0 5.5px var(--rim);
-}
-.plate small { font-size: .5em; margin: .62em 0 0 .08em; }
-.plate.care { --disc: var(--care); --rim: rgba(122, 84, 0, .5); color: var(--care-on); }
-.plate.none { --disc: var(--none); color: var(--faint); box-shadow: inset 0 0 0 1.5px var(--faint-rim); }
-
-/* ---- チェーン以外のお店の印。白い丸に料理の絵。緑の輪＝案内あり、黄の点線と「?」＝推測 ---- */
-.bit { position: relative; display: grid; place-items: center; flex: none; border-radius: 50%; background: #fff; border: 3px solid var(--ok-fill); }
-.bit svg { width: 66%; height: 66%; }
-.bit.guess { border: 2.5px dashed #e3ac12; }
-.bit.weak { border-color: var(--faint-rim); }
-.bit i { position: absolute; right: -9%; bottom: -9%; width: 38%; height: 38%; display: grid; place-items: center; border-radius: 50%; background: var(--care); color: var(--care-on); box-shadow: 0 0 0 1.5px #fff; font: 900 .72em/1 var(--display); }
+/* ---- お店の絵。白いお皿に料理をのせ、縁の色と右下の印で、どこまで分かっているかを表す。
+        緑と✓＝使っていない食事がある　黄と!＝注意つきの食事だけ　細い緑とi＝お店の案内がある　灰と?＝推測・分からない　灰と–＝なし ---- */
+.disc { --rim: var(--ok-fill); --line: 3.5px; position: relative; display: grid; place-items: center; flex: none; border-radius: 50%; background: #fff; border: var(--line) solid var(--rim); }
+.disc.care { --rim: #f5b91f; }
+.disc.info { --rim: #63b887; --line: 2.5px; }
+.disc.weak, .disc.guess, .disc.none { --rim: var(--faint-rim); --line: 2px; }
+.disc > svg:first-child { width: 72%; height: 72%; }
+.sg { flex: none; width: 20px; height: 20px; }
+.sg.info { color: var(--ok); }
+.sg.weak, .sg.guess, .sg.none { color: var(--sub); }
+.halo { display: none; fill: #fff; stroke: #fff; stroke-width: 4.5; stroke-linejoin: round; }
+.disc .sg { position: absolute; right: -9%; bottom: -7%; width: 40%; height: 40%; overflow: visible; }
+.disc .sg .halo { display: inline; }
+.disc .sg.care { right: -13%; width: 46%; height: 46%; }
 
 /* ---- 地図 ---- */
 #map { position: absolute; inset: 0; background: var(--ground); font-family: var(--body); z-index: 0; }
@@ -94,34 +91,25 @@ svg { display: block; }
 
 .pin { position: absolute; transform: translate(-50%, -50%); cursor: pointer; }
 .pin::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
-.pin { --out: 0 0 0 2.5px var(--halo), 0 2px 7px 1px rgba(52, 60, 44, .38); }
-.pin .plate { width: 44px; height: 44px; font-size: 19px; box-shadow: inset 0 0 0 3px var(--disc), inset 0 0 0 4.2px var(--rim), var(--out); }
-.pin .plate.none { width: 28px; height: 28px; font-size: 13.5px; box-shadow: inset 0 0 0 1.5px var(--faint-rim), 0 0 0 1.5px var(--halo); }
-.pin.wide .plate { font-size: 15.5px; }
-.pin.mini:not(.dot) .plate:not(.none) { width: 32px; height: 32px; font-size: 14.5px; box-shadow: var(--out); }
-.pin.mini.wide:not(.dot) .plate { font-size: 12px; }
+.pin.info::after, .pin.weak::after, .pin.guess::after, .pin.mini::after { inset: -8px; }
+.pin .disc { width: 44px; height: 44px; box-shadow: 0 0 0 2px var(--halo), 0 2px 7px 1px rgba(52, 60, 44, .36); }
+.pin.care .disc { width: 42px; height: 42px; }
+.pin.info .disc { width: 32px; height: 32px; }
+.pin.weak .disc { width: 28px; height: 28px; }
+.pin.guess .disc { width: 26px; height: 26px; --line: 1.5px; box-shadow: 0 0 0 1.5px var(--halo), 0 1px 4px rgba(52, 60, 44, .22); }
+.pin.none .disc { width: 34px; height: 34px; }
+.pin.mini .disc { width: 26px; height: 26px; --line: 2.5px; }
 .pin b {
   position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 1px; font-size: 12.5px; font-weight: 700; line-height: 1.3; white-space: nowrap; color: var(--ink);
-  text-shadow: 0 0 2px var(--halo), 0 0 2px var(--halo), 0 0 3px var(--halo), 0 0 4px var(--halo);
+  text-shadow: 1.5px 0 1px var(--halo), -1.5px 0 1px var(--halo), 0 1.5px 1px var(--halo), 0 -1.5px 1px var(--halo), 1px 1px 1px var(--halo), -1px -1px 1px var(--halo), 0 0 4px var(--halo), 0 0 5px var(--halo);
 }
+.pin.info b, .pin.weak b, .pin.guess b { font-size: 11.5px; font-weight: 600; }
+.pin.to-r b { top: 50%; left: 100%; transform: translateY(-50%); margin: -4px 0 0 5px; }
+.pin.to-l b { top: 50%; left: auto; right: 100%; transform: translateY(-50%); margin: -4px 5px 0 0; }
+.pin.to-t b { top: auto; bottom: 100%; margin: 0 0 1px; }
 .pin.bare b { display: none; }
-.pin.dot .plate { width: 14px; height: 14px; font-size: 0; box-shadow: 0 0 0 2px var(--halo), 0 1px 4px 1px rgba(52, 60, 44, .35); }
-.pin.dot .plate.none { width: 9px; height: 9px; background: var(--faint-rim); box-shadow: 0 0 0 1.5px var(--halo); }
-.pin.dot b { display: none; }
-.pin.on .plate { width: 60px; height: 60px; font-size: 25px; box-shadow: inset 0 0 0 4px var(--disc), inset 0 0 0 5.5px var(--rim), 0 0 0 3px #fff, 0 0 0 6.5px var(--ok), 0 3px 14px 5px rgba(52, 60, 44, .35); }
-.pin.on.wide .plate { font-size: 20px; }
-.pin.on .plate.none { font-size: 22px; box-shadow: inset 0 0 0 1.5px var(--faint-rim), 0 0 0 3px #fff, 0 0 0 6.5px var(--faint), 0 3px 14px 5px rgba(52, 60, 44, .35); }
-.pin.on .plate.care { box-shadow: inset 0 0 0 4px var(--disc), inset 0 0 0 5.5px var(--rim), 0 0 0 3px #fff, 0 0 0 6.5px #b07a00, 0 3px 14px 5px rgba(52, 60, 44, .35); }
-.pin.on b { display: block; font-size: 14px; }
-.pin.sp .bit { width: 32px; height: 32px; font-size: 14px; border-width: 2.5px; box-shadow: 0 0 0 1.5px var(--halo), 0 1px 5px 1px rgba(52, 60, 44, .26); }
-.pin.sp .bit.guess { width: 28px; height: 28px; font-size: 13px; border-width: 2px; border-style: solid; border-color: #f0c23a; }
-.pin.sp .bit.guess i { width: 13px; height: 13px; right: -5px; bottom: -4px; font-size: 10px; }
-.pin.sp b { font-size: 11.5px; font-weight: 600; }
-.pin.sp.dot .bit { width: 13px; height: 13px; border-width: 3px; }
-.pin.sp.dot .bit > * { display: none; }
-.pin.sp.on .bit { width: 54px; height: 54px; font-size: 23px; border-width: 4px; box-shadow: 0 0 0 3px #fff, 0 3px 14px 5px rgba(52, 60, 44, .35); }
-.pin.sp.on .bit.guess i { width: 22px; height: 22px; font-size: 15px; }
-.pin.sp.on b { font-size: 14px; font-weight: 700; }
+.pin.on .disc { width: 58px; height: 58px; --line: 4.5px; box-shadow: 0 0 0 3px #fff, 0 3px 14px 5px rgba(52, 60, 44, .35); }
+.pin.on b { display: block; font-size: 14px; font-weight: 700; }
 .me { width: 20px; height: 20px; border-radius: 50%; background: var(--me); border: 3px solid #fff; box-shadow: 0 0 0 7px color-mix(in srgb, var(--me) 22%, transparent), 0 1px 4px rgba(0, 0, 0, .35); }
 
 /* ---- 上げ下げするシート ---- */
@@ -176,10 +164,8 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .seg button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgba(52, 60, 44, .2); }
 
 .kinds4 { width: 100%; margin: 2px 0 10px; }
-.kinds4 button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 48px; padding: 0 2px; line-height: 1.3; white-space: nowrap; }
-.kinds4 small { font-size: .9em; font-weight: 500; color: var(--sub); }
+.kinds4 button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 54px; padding: 0 2px; line-height: 1.3; white-space: nowrap; }
 .kinds4 button[aria-pressed="true"] { color: var(--pick-ink); background: var(--pick); box-shadow: inset 0 0 0 1.5px var(--fill); }
-.kinds4 button[aria-pressed="true"] small { color: inherit; }
 .morebtn { display: flex; align-items: center; justify-content: center; gap: .6em; width: 100%; min-height: 48px; margin: 8px 0 4px; border-radius: 24px; background: var(--wash); font-weight: 700; font-size: .94rem; }
 .morebtn small { font-weight: 500; font-size: .86em; color: var(--sub); }
 .morebtn:active { background: var(--press); }
@@ -191,9 +177,7 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .cards li + li::before { content: ""; position: absolute; left: 74px; right: 0; top: 0; height: 1px; background: var(--line); }
 .card { display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; column-gap: 14px; width: calc(100% + 32px); margin: 0 -16px; padding: 14px 16px; text-align: left; align-items: start; }
 .card:active, .hit:active { background: var(--press); }
-.card .plate { grid-row: 1 / span 3; width: 60px; height: 60px; font-size: 24px; }
-.card .plate.long { font-size: 17px; }
-.card .bit { grid-row: 1 / span 3; width: 56px; height: 56px; margin: 2px; font-size: 24px; }
+.card .disc { grid-row: 1 / span 3; width: 56px; height: 56px; margin: 2px; }
 .card .nm { font-size: 1.06rem; font-weight: 700; line-height: 1.35; }
 .nm { word-spacing: .18em; }                                     /* 名前と、うしろに続く札のあいだ */
 .nm small { font-size: .86rem; font-weight: 500; color: var(--sub); display: inline-block; }
@@ -208,12 +192,11 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .care-t { color: var(--care-ink); }
 .care-t .mk { margin-right: .25em; }
 
-.sec { font: 900 1.12rem/1.4 var(--display); margin: 30px 0 4px; }
+.sec { display: flex; align-items: center; gap: 7px; font: 900 1.12rem/1.4 var(--display); margin: 30px 0 4px; }
 .note { text-wrap: pretty; font-size: .88rem; line-height: 1.6; color: var(--sub); }
 .shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 8px; margin-top: 14px; }
 .shelf button { display: flex; flex-direction: column; align-items: center; gap: 7px; font-size: .84rem; font-weight: 600; line-height: 1.3; text-align: center; }
-.shelf .plate { width: 68px; height: 68px; font-size: 26px; }
-.shelf .plate.long { font-size: 19px; }
+.shelf .disc { width: 64px; height: 64px; }
 .shelf button:active { opacity: .6; }
 .tail { margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--line); }
 .tail .plain { padding: 0; text-decoration: underline; text-decoration-color: var(--faint-rim); text-decoration-thickness: 2px; text-underline-offset: .3em; }
@@ -243,14 +226,17 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .from button { padding: 0 16px; border-radius: 22px; background: var(--paper); color: var(--ink); }
 .tip { position: relative; background: var(--wash); color: var(--ink); }
 .tip p:first-child { padding-right: 28px; }
+.tip h2 { font-size: 1rem; font-weight: 700; }
 .tip .x { position: absolute; right: 2px; top: 2px; min-height: 0; }
 .tip .x svg { background: none; padding: 10px; }
 .tip .from button { background: var(--fill); color: var(--on); }
-.key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px !important; }
-.key > span { display: inline-flex; align-items: center; gap: 6px; }
-.key .plate, .key .bit { width: 28px; height: 28px; font-size: 13px; }
-.key .bit { border-width: 2px; }
-.key .plate:not(.none) { box-shadow: none; }
+.key { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(49px + 5.5rem), 1fr)); gap: 11px 12px; margin-top: 10px; }      /* 文字が大きいときは1列になる */
+.key > span { display: flex; align-items: center; gap: 11px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+.key .disc { width: 38px; height: 38px; --line: 3px; }
+.key .guess, .key .info { --line: 2px; }
+.key + .note { margin-top: 11px; }
+.how { position: relative; min-height: 36px; padding: 0 2px; font-size: .86rem; font-weight: 600; color: var(--sub); text-decoration: underline; text-decoration-color: var(--faint-rim); text-decoration-thickness: 2px; text-underline-offset: .3em; }
+.how::after { content: ""; position: absolute; inset: -6px -8px; }
 
 /* 探した結果 */
 .sec.first { margin-top: 12px; }
@@ -269,10 +255,15 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 
 /* ---- お店のメニュー ---- */
 .who { display: grid; grid-template-columns: 62px minmax(0, 1fr) 44px; gap: 14px; align-items: center; padding: 0 12px 12px 16px; }
-.who > svg { width: 62px; height: 62px; }
+.who > .disc { width: 62px; height: 62px; --line: 4px; }
+.who > .info { --line: 3px; }
+.who > .guess, .who > .weak, .who > .none { --line: 2.5px; }
 .who h1 { font: 900 1.46rem/1.25 var(--display); }
 .who p { font-size: .88rem; line-height: 1.5; color: var(--sub); }
 .who p span { display: inline-block; margin-right: .9em; }
+.who .stand { margin-top: 2px; font-weight: 700; }
+.who .stand.ok { color: var(--ok); }
+.who .stand.care, .who .stand.guess { color: var(--care-ink); }
 .spot { position: relative; font-size: .88rem; line-height: 1.5; color: var(--sub); text-align: left; }
 .spot span { display: inline-block; margin-right: .9em; }
 .spot span:last-child { margin-right: 0; }
@@ -312,7 +303,6 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .g2 { color: var(--ng); }
 .why { font-size: .88rem; line-height: 1.5; color: var(--care-ink); padding: 9px 0 3px; }
 .why b { font-weight: 600; }
-.best { display: inline-block; margin: 16px 0 2px; font: 900 1.06rem/1.4 var(--display); color: var(--ink); }
 
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
 .row { border-bottom: 1px solid var(--line); }
@@ -339,8 +329,6 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 /* チェーン以外のお店 */
 .acts { flex-wrap: wrap; }
 .acts.three .go { flex-basis: 100%; }
-.who > .bit.big { width: 62px; height: 62px; font-size: 26px; border-width: 4px; }
-.who > .bit.big.guess { border-width: 3px; }
 .box { padding: 14px 16px 15px; margin: 0 0 12px; border-radius: 16px; background: var(--wash); font-size: .96rem; line-height: 1.6; }
 .box h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 0 9px; font: 900 1.08rem/1.5 var(--display); }
 .box h2 i { font: 700 .74rem/1 var(--body); padding: 5px 9px; border-radius: 9px; background: var(--care); color: var(--care-on); }
@@ -416,12 +404,13 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .foot .main { font-size: min(1rem, 4.7vw); }
 .foot { flex: none; padding: 12px 18px calc(env(safe-area-inset-bottom, 0px) + 12px); border-top: 1px solid var(--line); }
 
-.legend { margin-top: 16px; }
+.legend { margin-top: 0; }
 .legend + .note { margin-top: 14px; }
-.legend li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 9px 0; align-items: start; font-size: .96rem; line-height: 1.6; }
+.legend li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding: 9px 0; align-items: start; font-size: .96rem; line-height: 1.6; }
 .legend .mk { width: 26px; height: 26px; margin: 1px auto 0; }
-.legend .plate, .legend .bit { width: 34px; height: 34px; font-size: 15px; }
-.legend .bit { border-width: 2.5px; }
+.legend .disc { width: 40px; height: 40px; margin-top: 2px; --line: 3px; }
+.legend .info { --line: 2.5px; }
+.legend .guess, .legend .weak, .legend .none { --line: 2px; }
 .src li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); }
 .src a { min-height: 48px; display: flex; align-items: center; }
 .src span { color: var(--sub); font-size: .86rem; align-self: center; white-space: nowrap; }
