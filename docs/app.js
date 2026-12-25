@@ -1,6 +1,6 @@
 "use strict";
 {
-  const APP = window.APP, PIC = window.PIC;
+  const APP = window.APP, PIC = window.PIC, GENRE = window.GENRE;
   const KEY = "allergy-map";
   const NUTS = ["くるみ", "カシューナッツ", "アーモンド", "マカダミアナッツ", "ピスタチオ"];
   // 公式の表に載っていないとき、店の単位で知らせるだけにする品目（ほかの品目は1品ずつ「注意」にする）
@@ -441,7 +441,7 @@
     $("#genres").replaceChildren(...GENRES.map(([k, t]) => button({
       "aria-pressed": String(genre === k),
       on: { click: (e) => { genre = k; $("#list").scrollTop = 0; drawGenres(); drawList(); redrawPins(); $(`#genres [aria-pressed="true"]`).scrollIntoView({ block: "nearest", inline: "center" }); } },
-    }, t)));
+    }, GENRE[k] ? draw(GENRE[k], 24) : null, t)));
     more($("#genres"));
   }
 
@@ -467,7 +467,7 @@
         button({ "aria-pressed": String(sort === k), on: { click: () => { sort = k; box.scrollTop = 0; drawList(); } } }, t)))));
     if (!saved.key && !geoError) {
       const one = (tone, num, s) => el("span", {}, el("span", { className: `plate ${tone}`, "aria-hidden": "true" }, num), s);
-      kids.push(el("div", { className: "msg tip" }, el("p", {}, "お皿の数字は、使っていない食事の品数です。"),
+      kids.push(el("div", { className: "msg tip" }, el("p", {}, "数字は、使っていない食事の品数です。"),
         el("p", { className: "key" }, one("ok", "7", "あり"), one("care", "4", "注意つきだけ"), one("none", "0", "なし")),
         button({ className: "x", "aria-label": "この説明を閉じる", on: { click: () => { saved.key = 1; save(); drawList(); } } }, icon("close"))));
     }
@@ -545,13 +545,14 @@
   }
 
   // ---- お店のメニュー -----------------------------------------------------
-  // 縁に花弁をめぐらせた染付の皿
+  // 縁に花弁をめぐらせた皿
   function bigPlate(n) {
-    const care = n.tone === "care", ink = care ? "#6b4a00" : n.tone === "ok" ? "var(--ai)" : "var(--faint)", bg = care ? "var(--glaze)" : "var(--paper)";
+    const [disc, petal, ring, ink] = { ok: ["var(--ok-fill)", "rgba(255,255,255,.42)", "rgba(255,255,255,.75)", "#fff"], care: ["var(--care)", "rgba(122,84,0,.38)", "rgba(122,84,0,.6)", "var(--care-on)"],
+      none: ["var(--none)", "var(--faint-rim)", "var(--faint-rim)", "var(--faint)"] }[n.tone];
     const petals = Array.from({ length: 16 }, (_, i) => `<path d="M50 6q5.4 5.2 0 11q-5.4-5.8 0-11z" transform="rotate(${i * 22.5} 50 50)"/>`).join("");
-    const size = n.num.length > 2 ? 27 : n.num.length > 1 ? 33 : 37;
-    return draw(`<g style="fill:${ink}"><circle cx="50" cy="50" r="50"/><circle cx="50" cy="50" r="46.5" style="fill:${bg}"/>${petals}<circle cx="50" cy="50" r="31.5"/><circle cx="50" cy="50" r="29.5" style="fill:${bg}"/>`
-      + `<text x="50" y="51" text-anchor="middle" dominant-baseline="central" font-family="Kaisei Sub, Hiragino Mincho ProN, serif" font-weight="800" font-size="${size}">${n.num}</text></g>`, 100);
+    const size = n.num.length > 2 ? 30 : n.num.length > 1 ? 36 : 41;
+    return draw(`<circle cx="50" cy="50" r="50" style="fill:${disc}"/><g style="fill:${petal}">${petals}</g><circle cx="50" cy="50" r="31.5" style="fill:none;stroke:${ring};stroke-width:2"/>`
+      + `<text x="50" y="51" text-anchor="middle" dominant-baseline="central" style="fill:${ink}" font-family="Kaisei Sub, Hiragino Mincho ProN, serif" font-weight="800" font-size="${size}">${n.num}</text>`, 100);
   }
   const days = (s) => Math.floor((Date.now() - new Date(`${s}T00:00:00+09:00`)) / 864e5);
   const md = (s) => { const m = /^\d+-(\d+)-(\d+)$/.exec(s || ""); return m ? `${+m[1]}月${+m[2]}日` : ""; };
@@ -790,7 +791,7 @@
     $("#kinds").hidden = !nuts;
     const t = label([...draft]);
     $("#go").disabled = !draft.size;
-    $("#go").textContent = !draft.size ? "品目を選んでください" : t.length > 17 ? `${draft.size}品目を除いて探す` : `${t}を除いて探す`;
+    $("#go").textContent = !draft.size ? "品目を選んでください" : t.length > 12 ? `${draft.size}品目を除いて探す` : `${t}を除いて探す`;
   }
   function openPick() {
     const first = !picked.size;
