@@ -2,23 +2,26 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>アレルギーマップ</title>
+<title>ユノと外食</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="食べられないものを選ぶと、近くのチェーン店で原材料に使っていないメニューがわかる地図。">
 <meta name="robots" content="noindex">
 <meta name="format-detection" content="telephone=no">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#262723" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light only">
+<meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="アレルギーマップ">
+<meta name="apple-mobile-web-app-title" content="ユノと外食">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://cyberjapandata.gsi.go.jp">
-<link rel="preload" href="fonts/kaisei-sub.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/maru-500-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/maru-700-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/maru-900-head.woff2" as="font" type="font/woff2" crossorigin>
 <script>window.DATA = ["menus", "stores"].map((n) => fetch(`data/${n}.json`));  // 画面を作っている間に取り始めておく</script>
 <link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="fonts/maru.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -64,6 +67,7 @@
   <!-- 食べられないものを選ぶ画面 -->
   <div class="page" id="pick" role="dialog" aria-modal="true" aria-labelledby="pickTitle" hidden>
     <div class="scroll">
+      <div class="brand" id="brand"></div>
       <div class="pbar"><button type="button" id="pickNo" class="plain">やめる</button></div>
       <h1 id="pickTitle" tabindex="-1">食べられないものは？</h1>
       <p class="lead">選んだものを使っていないメニューを、近くのお店から探します。</p>

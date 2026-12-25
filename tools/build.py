@@ -145,6 +145,8 @@ def g_hamazushi(r, i, rows):
         n = n[m.end():]
     if "朝食" in c:
         tag = "朝"
+    if "はまっこ" in n and "ドリンク除く" not in n:         # 飲みものちがいの同じセット
+        return None
     g = ("c" if "調味料" in c else "d" if re.search("ドリンク|アルコール|はまカフェ", c) else "w" if "デザート" in c
          else "k" if "はまっこ" in c else "s" if "サイド" in c else "m")
     return g, n, tag, 0
@@ -279,7 +281,8 @@ def g_bikkuri(r, i, rows):
     c, n = r["cat"], r["name"]
     ok = 1 if re.search("乳・?小麦・?卵", n) else 0
     if ok:
-        n = n.replace("乳小麦卵使わない", "乳・小麦・卵を使わない").replace("乳小麦卵を使わない", "乳・小麦・卵を使わない").replace("乳小麦卵を使用しない", "乳・小麦・卵を使用しない")
+        n = n.replace("乳小麦卵使わない", "乳・小麦・卵を使わない").replace("乳小麦卵を使わない", "乳・小麦・卵を使わない")
+        n = re.sub(r"^ハンバーグ[(（]乳小麦卵を使用しない[)）]$", "乳・小麦・卵を使わないハンバーグ", n)
     if "ソフトサーバー" in c or n == "エッグケア":
         return None
     n = re.sub(r"※トッピングに関わらず全て同じ", "", n).strip()
@@ -414,8 +417,20 @@ ASIDE = re.compile(r"^【(サイドオーダー|選べるメイン|おかず単�
                    r"^(温泉卵|ゆで卵|トマトのグリーンサラダ|トースト|フォッカチオ|旨辛豚つけ汁用|芋煮つけ汁|カレールー)$")
 
 
+# おこさまの欄は食事だけにして、飲みもの・デザート・単品はそれぞれの欄に移す
+KID_MEAL = re.compile(r"ライス|カレー|ラーメン|らーめん|うどん|スパゲティ|ナポリタン|ランチ|プレート|丼|雑炊|リゾット|バーガー|ドッグ|ハンバーグ|ピザ|牛めし|3点")
+KID = [("s", re.compile(r"^トッピング (?!.*ゼリー)|^単品|ポテトセット|ナゲットセット")), ("d", re.compile(r"^すきすきセット")), ("k", KID_MEAL),
+       ("w", re.compile(r"ゼリー|プリン|アイス|ソフト|パンケーキ|フルーツ")), ("d", re.compile(r"ジュース|ミルク|ソーダ|果汁")), ("s", re.compile("."))]
+
+
+def kid(n):
+    return next(g for g, p in KID if p.search(n))
+
+
 def meal_or_not(n):
     bare = re.sub(r"[(（].*?[)）]", "", n).strip()
+    if re.match("お子|おこさま|キッズ", bare):
+        return "k"
     if "セット" not in bare and DESSERT.search(bare):
         return "w"
     return "s" if ASIDE.search(bare) else "m"
@@ -447,7 +462,7 @@ def convert(chain, table):
         if not res or not res[1]:
             continue
         u, x, p = bits(r["marks"])
-        g = meal_or_not(res[1]) if res[0] == "m" and chain not in SUSHI else res[0]
+        g = kid(res[1]) if res[0] == "k" else meal_or_not(res[1]) if res[0] == "m" and chain not in SUSHI else res[0]
         out.append({"n": res[1], "g": g, "t": res[2], "a": res[3], "u": u, "x": x, "p": p, "size": res[4] if len(res) > 4 else "",
                     "w": [[re.sub(r"\s*\d+cc|\s*\d+g|【.*?】|\(おこさまハンバーグ用\)", "", n), bits(m)[0]] for n, m in r.get("extra", [])]})
     return out, ALL & ~sum(BIT[a] for a in table.cov), unknown
