@@ -122,7 +122,7 @@ CHAINS = {
         "tags": [("朝食", "朝"), ("平日ランチ", "ランチ")]},
     "bronco": {"meta": ("ブロンコビリー", "ブロンコビリー", "f", "https://www.bronco.co.jp/kids/", 0, [
         ["ソースは別", "ステーキやハンバーグは、ソースをかける前の表示です。ソースは「ソース・調味料」に分けて載せています。"], ["器具は共用", "同じ調理場・調理器具・食器を使っています。同じ器具や油を使うものは「注意」にしています。"]]),
-        "sym": {"●": "U", "▲": "T"}, "cats": [("おこさま", "k"), ("ドリンク|ティー", "d"), ("ケーキ|デザート|スイーツ|ジェラート", "w"), ("ソース|ふりかけ|その他", "c"),
+        "sym": {"●": "U", "▲": "T"}, "area": [(r"福岡店舗のみ", [40])], "cats": [("おこさま", "k"), ("ドリンク|ティー", "d"), ("ケーキ|デザート|スイーツ|ジェラート", "w"), ("ソース|ふりかけ|その他", "c"),
                                               ("付け合わせ|スープ|トッピング|サラダ|おつまみ|パン|ごはん", "?s"), (".", "m")]},
     "sagami": {"meta": ("和食麺処サガミ", "サガミ", "f", "https://www.sagami.co.jp/menu/allergic/", 1, [
         TABLE, ["油と器具は共用", "揚げ油は、えび・かに・そば・卵・小麦・乳を使うものと同じ油です。器具と食材の保管場所も共用です。"],
@@ -217,6 +217,7 @@ def grouper(cid):
     size = re.compile(c["size"]) if c.get("size") else None
     fry = re.compile(c["fry"]) if c.get("fry") else None
     soup, boil = (re.compile(p) for p in c["pot"]) if c.get("pot") else (None, None)
+    area = [(re.compile(p), l) for p, l in c.get("area", [])]      # 地方や店を限った品。売っている都道府県の番号（負の数は「そこ以外」）
 
     def f(r, i, rows):
         n, cat, sz = r["name"], r["cat"], r.get("size", "")
@@ -250,5 +251,6 @@ def grouper(cid):
         if not tag:
             tag = "朝" if re.search("モーニング|朝食|朝定食|朝ごはん", cat) else "ランチ" if re.search("ランチ|お昼の", cat) else "季節" if re.search("季節|期間限定|フェア", cat) else ""
         low = 1 if re.search("低アレルゲン|アレルギー特定原材料|アレルギー対応", cat + n) else 0
-        return (g, n, tag, low, sz, 1 if fry and fry.search(n) else 0, r.get("pref") or [], pot)
+        pref = r.get("pref") or next((l for p, l in area if p.search(f"{cat}|{plain}")), [])
+        return (g, n, tag, low, sz, 1 if fry and fry.search(n) else 0, pref, pot)
     return f

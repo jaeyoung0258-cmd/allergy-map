@@ -81,7 +81,8 @@
   //   ok=使っていない食事がある care=注意つきの食事だけ info=お店の案内がある（weak=合う料理は少なそう） guess=分からない・推測 none=食事が見つからない
   const HALO = { care: '<path class="halo" d="M10 2.3 18.7 17.3H1.3z"/>' };
   const sign = (k) => draw((HALO[k] || '<circle class="halo" cx="10" cy="10" r="9.5"/>') + SIGN[k], 20, `class="sg ${k}" aria-hidden="true"`);
-  const disc = (ic, k, cls = "") => el("span", { className: `disc ${k} ${cls}`, "aria-hidden": "true" }, draw(GENRE[ic], 24), sign(k));
+  //   ask=まだ情報のないお店、選んだ品目を使う料理が多い種類のお店。印は付けず、小さく控えめに出す
+  const disc = (ic, k, cls = "") => el("span", { className: `disc ${k} ${cls}`, "aria-hidden": "true" }, draw(GENRE[ic], 24), SIGN[k] ? sign(k) : null);
   const face = (c) => DISH[c.id] || c.genre;
   const button = (props, ...kids) => el("button", { type: "button", ...props }, ...kids);
 
@@ -233,7 +234,7 @@
   function loadCell(k) {
     cells.set(k, []);
     return fetch(`data/spots/${k}.json${ver()}`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then((d) => cells.set(k, d.s.map(([lat, lon, name, g, ci, tel, x]) => ({ lat, lon, name, g: SP.genre[g], city: d.c[ci], tel: tel || "", ...x }))))
+      .then((d) => cells.set(k, d.s.map(([lat, lon, name, g, ci, tel, x]) => ({ lat, lon, name, g: GUIDE[SP.genre[g]] ? SP.genre[g] : "other", city: d.c[ci], tel: tel || "", ...x }))))
       .catch(() => setTimeout(() => cells.delete(k), 60000));                // 電波がないとき。少しおいて取り直せるようにする
   }
   // 範囲の中の店を返す。まだ読んでいないファイルは読み始めて、届いたら描き直す
@@ -245,22 +246,25 @@
   }
   const box = (o, r) => { const dy = r / 111, dx = dy / Math.cos((o.lat * Math.PI) / 180); return [o.lat - dy, o.lat + dy, o.lon - dx, o.lon + dx]; };
   // 出発地のまわりの店。店の多い街では近くだけ、少ないところでは20kmまで広げる
-  const reach = (o) => (SP && [4, 7, 12].find((r) => sum(files(...box(o, r))) > 2500)) || 20;
+  const reach = (o) => (SP && [4, 7, 12].find((r) => sum(files(...box(o, r))) > 4000)) || 20;
   const spotsNear = (o, r = reach(o)) => (SP ? within(spotsIn(files(...box(o, r))), o, r) : []);
   const bitsOf = (l) => l.reduce((m, a) => m | (a === "ナッツ" ? NUTBIT : BIT[a]), 0);
   // お店のサイトに載っていた料理のうち、選んだ品目がふつう入らないもの。[料理, 入る品目, 1=添えもの 2=それだけでは決め手にしない]
   const dishOf = (s) => (s.d || []).map((i) => SP.dish[i]).filter(([, a]) => !a || !(bitsOf(a.split("・")) & mask)).sort((a, b) => (a[2] === 1) - (b[2] === 1));
-  // info=案内がある店（tier 0:主なアレルゲンを使わない料理や、抜く対応 1:選んだ品目のどれかに合う品か、表 2:相談）、guess=メニューや種類から見た候補、null=出さない
+  // info=案内がある店（tier 0:主なアレルゲンを使わない料理や、抜く対応 1:選んだ品目のどれかに合う品か、表 2:相談）、guess=メニューや種類から見た候補、ask=頼めるものが分からない店（s.q は種類のほかに手がかりのない店）
   // out=選んだ品目が、ほとんどの料理に入る種類の店（ラーメンなど）。メニューにほかの料理があれば候補にする（menu）。weak=案内はあるが、合う料理が少なそうな店
   function fit(s) {
     if (fits.has(s)) return fits.get(s);
     const g = GUIDE[s.g], out = !g.ok || !!(bitsOf(g.no) & mask), dish = dishOf(s), main = dish.some((x) => !x[2]), menu = main || (!out && dish.some((x) => x[2] === 2));
     const says = [...(s.e || "")].filter((k) => !TOLD[k].f || bitsOf(TOLD[k].f) & mask);
     const big = says.some((k) => TOLD[k].big);
-    const v = says.length ? { kind: "info", says, out, menu, weak: out && !big && !main, tier: says.some((k) => k === "S" || k === "A") ? 0 : big || says.includes("T") ? 1 : 2 } : out && !(g.ok && main) ? null : { kind: "guess", out, menu, tier: menu ? 0 : 1 };
+    const v = says.length ? { kind: "info", says, out, menu, weak: out && !big && !main, tier: says.some((k) => k === "S" || k === "A") ? 0 : big || says.includes("T") ? 1 : 2 } : (out || s.q) && !(g.ok && main) ? { kind: "ask", out, tier: 3 } : { kind: "guess", out, menu, tier: menu ? 0 : 1 };
     fits.set(s, v);
     return v;
   }
+
+  // その種類のお店の、多くの料理に入る品目（選んだものだけ）
+  const often = (s) => names(bitsOf(GUIDE[s.g].no || []) & mask);
 
   // ---- 画面の重なりと「戻る」 ----------------------------------------------
   // 画面の左端からのスワイプやブラウザの戻るで、開いているものを1枚ずつ閉じる
@@ -465,8 +469,8 @@
   const bit = (s, v, cls) => disc(GUIDE[s.g].ic, kindOf(v), cls);      // チェーン以外の店
 
   // 地図の印の半径。確かめられた店は大きく、推測の店は小さく控えめに
-  const SIZE = { ok: 22, care: 21, info: 16, weak: 14, guess: 13, none: 17 }, MINI = 13;
-  const ORDERED = ["ok", "care", "info", "weak", "guess", "none"];
+  const SIZE = { ok: 22, care: 21, info: 16, weak: 14, guess: 13, none: 17, ask: 11 }, MINI = 13;
+  const ORDERED = ["ok", "care", "info", "weak", "guess", "none", "ask"];
   function pin(s, name, open, say) {
     const html = el("div", { className: "pin" }, el("b", {}, name));
     const m = L.marker([s.lat, s.lon], { icon: L.divIcon({ className: "", html, iconSize: [0, 0] }), keyboard: true }).on("click", open);
@@ -494,12 +498,14 @@
     // チェーン。食事を確かめられなかった店は、開いているときだけ出す
     let list = tidy(S.filter((s) => s === sel || ((kind === "all" || kind === "chain") && inside(s) && inGenre(s.c, s.p) && sure(s))).map((s) => ({ s, k: stat(s.c, s.p).tone })));
     if (z < 16) list = thin(list, 30);
-    // チェーン以外は、数が多いので近づいたときだけ出す
-    const from = { all: [12, 14], chain: [99, 99], info: [10, 99], guess: [99, 13] }[kind], cap = { info: 90, weak: 60, guess: 120 };
-    const area = SP && z >= Math.min(...from) ? files(y0, y1, x0, x1) : [];
+    // 大きな駅の前のように店の多いところでは、カフェの絵を小さくして、食事の店を見つけやすくする
+    const busy = genre === "all" && list.length > 30, minor = (s) => busy && s !== sel && !!s.c && s.c.genre === "c";
+    // チェーン以外は、数が多いので近づいたときだけ出す。情報のないお店は、「すべて」でいちばん近づいたとき
+    const from = { all: { info: 12, guess: 14, ask: 16 }, chain: {}, info: { info: 10 }, guess: { guess: 13 } }[kind], cap = { info: 90, weak: 60, guess: 120, ask: 60 };
+    const area = SP && z >= Math.min(...Object.values(from)) ? files(y0, y1, x0, x1) : [];
     if (area.length && sum(area) < 9000) {
       const more = tidy(spotsIn(area).filter((s) => s !== sel && inside(s) && spotIn(s)).map((s) => ({ s, v: fit(s), k: kindOf(fit(s)) }))
-        .filter((x) => x.v && !(x.k === "weak" && kind === "all") && z >= from[x.v.kind === "info" ? 0 : 1]));
+        .filter((x) => !(x.k === "weak" && kind === "all") && z >= from[x.v.kind]));
       list.push(...thin(more, z < 16 ? 30 : 12).filter((x) => cap[x.k]-- > 0));
     }
     if (now && now.spot) list.unshift({ s: sel, k: kindOf(fit(sel)) });
@@ -513,13 +519,13 @@
     for (const { s, k } of list) {
       const on = s === sel, chain = !!s.c, at = map.latLngToContainerPoint([s.lat, s.lon]);
       // 重なるとき。近づいているときは少しずらして置く（同じ建物の中の店も、これで見える）。だめなら小さく、それもだめなら出さない。近づけると出る
-      const full = far ? MINI : SIZE[k], main = chain || kind !== "all", near = z > 15 && main;
+      const full = far || minor(s) ? MINI : SIZE[k], main = chain || kind !== "all", near = z > 15 && main;
       const to = on ? [at.x, at.y, 29] : seat(at, full, near ? [1, 1.6, 2.2, 2.8].map((l) => l * full) : []) || (main && !far && seat(at, MINI, [8, 14]));
       if (!to) { unpin(s); continue; }
       const [x, y, r] = to;
       if (!live.has(s)) {
         if (chain) pin(s, s.c.short, () => openShop(s.c, s, { pin: true }), `${s.c.name} ${s.branch}、${stat(s.c, s.p).say}`);
-        else pin(s, s.name.length > 9 ? `${s.name.slice(0, 8)}…` : s.name, () => openSpot(s, { pin: true }), `${s.name}、${GUIDE[s.g].t}、${k === "guess" ? "頼めそうなお店（推測）" : "アレルギーの案内があるお店"}`);
+        else pin(s, s.name.length > 9 ? `${s.name.slice(0, 8)}…` : s.name, () => openSpot(s, { pin: true }), `${s.name}、${GUIDE[s.g].t}、${k === "ask" ? "アレルギーの情報がまだないお店" : k === "guess" ? "頼めそうなお店（推測）" : "アレルギーの案内があるお店"}`);
       }
       const node = live.get(s).getElement().firstChild;
       set.push({ x, y, r });
@@ -530,7 +536,7 @@
       node.style.top = `${y - at.y}px`;
       live.get(s).setZIndexOffset(on ? 4000 : 2000 - ORDERED.indexOf(k) * 300);
       // 店名は、絵を全部置いてから、空いているところにだけ出す
-      if (on || !(chain ? far : z < 14 || (k === "guess" && kind === "all" && z < 17))) named.push({ node, w: half(chain ? s.c.short : s.name.slice(0, 9)), x, y, r, on });
+      if (on || !(chain ? far : z < 14 || ((k === "guess" || k === "ask") && kind === "all" && z < 17))) named.push({ node, w: half(chain ? s.c.short : s.name.slice(0, 9)), x, y, r, on });
       else node.classList.add("bare");
     }
     for (const { node, w, x, y, r, on } of named) {
@@ -637,6 +643,7 @@
     return button({ className: "card", on: { click: () => openSpot(s, { d }) } }, bit(s, v),
       el("span", { className: "nm" }, s.name), el("span", { className: "km" }, kmText(d)),
       v.kind === "info" ? el("span", { className: "dish tags" }, v.says.slice(0, 3).map((k) => el("em", { className: TOLD[k].big ? "kid" : "say" }, TOLD[k].s || TOLD[k].t)))
+        : v.kind === "ask" ? el("span", { className: "dish yet" }, often(s).length ? `${label(often(s))}を使う料理が多い種類` : "アレルギーの情報はまだありません")
         : el("span", { className: "dish" }, v.menu ? `メニューに ${dishOf(s).slice(0, 4).map(([t]) => t.replace(/・.*/, "")).join("、")}` : g.ok.map((t) => t.replace(/（.*?）/g, "")).join("、")),
       el("span", { className: "etc" }, el("span", {}, g.t), plus.length ? el("span", {}, plus.slice(0, 2).join("・")) : null));
   }
@@ -659,7 +666,7 @@
   const LEGEND = [["ok", "f", "使っていない|食事がある"], ["care", "noodle", "注意つきの|食事だけ"], ["info", "rice", "アレルギーの|案内がある"], ["guess", "y", "料理から見て|頼めそう"]];
   let hint = (saved.key || 0) < 3;
   function legend() {
-    return el("div", { className: "msg tip" }, el("h2", {}, "印の見かた"), el("div", { className: "key" }, LEGEND.map(([k, ic, t]) => el("span", {}, disc(ic, k), el("span", {}, t.replace("|", "\u200b"))))), el("p", { className: "note" }, "絵は料理の種類です。頼めるものは、お店を押すと出ます。"),
+    return el("div", { className: "msg tip" }, el("h2", {}, "印の見かた"), el("div", { className: "key" }, LEGEND.map(([k, ic, t]) => el("span", {}, disc(ic, k), el("span", {}, t.replace("|", "\u200b"))))), el("p", { className: "note" }, "絵は料理の種類です。頼めるものは、お店を押すと出ます。地図を大きくすると出てくる印のない小さな絵は、まだ情報のないお店です。"),
       button({ className: "x", "aria-label": "印の見かたを閉じる", on: { click: () => { hint = false; saved.key = 3; save(); drawList(); } } }, icon("close")));
   }
   function pickKind(k) {
@@ -681,8 +688,8 @@
     const near = [...by.values()].sort((a, b) => (sort === "many" && kind === "chain" ? rate(b) - rate(a) : 0) || away(a) - away(b));
     const yes = near.filter((x) => sure(x.s)), no = near.filter((x) => !sure(x.s));
     // 案内ありは15km、候補は8km（少なければ20km）まで
-    const got = { info: [], guess: [] }, far = Math.min(15, SP ? reach(origin) : 15);
-    for (const x of spotsNear(origin)) { const v = fit(x.s); if (v && spotIn(x.s)) got[v.kind].push(x); }
+    const got = { info: [], guess: [], ask: [] }, far = Math.min(15, SP ? reach(origin) : 15);
+    for (const x of spotsNear(origin)) if (spotIn(x.s)) got[fit(x.s).kind].push(x);
     // 近い順を基本に、表や相談だけの店と、カフェやお菓子の店は少しうしろへ。同じ案内のページを使うチェーンは、いちばん近い店だけにする
     const score = (x) => x.d + fit(x.s).tier * 4 + (GUIDE[x.s.g].k === "c" ? 6 : 0), once = new Set();
     const told = got.info.filter((x) => x.d <= far).sort((a, b) => a.d - b.d).filter((x) => !x.s.u || !once.has(x.s.u) && once.add(x.s.u)).sort((a, b) => score(a) - score(b));
@@ -744,6 +751,9 @@
       if (!show.length) out.push(el("p", { className: "wait" }, "選んだ品目では、近くに候補が見つかりませんでした。"));
       out.push(spotCards(show), all ? rest("guess", guess.length - show.length, "頼めそうなお店") : null);
     }
+    // 情報のないお店は、数だけを見せておき、押すと近い順に出す
+    const yet = got.ask.filter((x) => x.d <= 8).sort((a, b) => a.d - b.d);
+    if (yet.length && (all || kind === "guess")) fold(`まだ情報のないお店 ${yet.length}店`, () => [el("p", { className: "note" }, "アレルギーのことが分かっていないお店と、選んだ品目を使う料理が多い種類のお店です。近い順に60店まで出しています。頼めるものがあるかは、お店に聞いてください。"), spotCards(yet.slice(0, 60))]);
     out.push(el("div", { className: "tail" },
       near.length && kind !== "info" && kind !== "guess" ? el("p", { className: "note", style: "margin-bottom:10px" }, "同じチェーンは、いちばん近い店だけを出しています。距離は直線です。") : null,
       el("p", { className: "note" }, kind === "info" || kind === "guess" ? "お店の場所と電話番号は公開データのものです。閉店や移転をしていることがあるので、行く前に電話かGoogleマップで確認してください。"
@@ -869,9 +879,9 @@
       if (byName || menu.length) hits.push({ c, byName, menu, at });
     }
     // チェーン以外は、いまの場所の近くで名前が合うもの
-    //   名前に無くても、料理の種類（うなぎ、焼き鳥など）やサイトのメニューにあれば出す
-    const named = (x) => fold(x.s.name).includes(w[0]), kindly = (x) => w[0].length > 1 && [GUIDE[x.s.g].t, ...dishOf(x.s).map((d) => d[0])].some((q) => fold(q).includes(w[0]));
-    const own = spotsNear(origin).filter((x) => fit(x.s) && (named(x) || kindly(x))).sort((a, b) => named(b) - named(a) || a.d - b.d).slice(0, 6);
+    //   名前に無くても、料理の種類（うなぎ、焼き鳥など）、サイトのメニュー、お店の案内（米粉、グルテンフリーなど）にあれば出す
+    const named = (x) => fold(x.s.name).includes(w[0]), kindly = (x) => w[0].length > 1 && fit(x.s).kind !== "ask" && [GUIDE[x.s.g].t, ...dishOf(x.s).map((d) => d[0]), ...(fit(x.s).says || []).map((k) => `${TOLD[k].t} ${TOLD[k].q || ""}`)].some((q) => fold(q).includes(w[0]));
+    const own = spotsNear(origin).filter((x) => named(x) || kindly(x)).sort((a, b) => named(b) - named(a) || a.d - b.d).slice(0, 6);
     const far = (h) => (h.at && h.at[0] <= 50 ? h.at[0] : 999);
     hits.sort((a, b) => (b.byName ? 1 : 0) - (a.byName ? 1 : 0) || (a.menu.length ? a.menu[0].j : 3) - (b.menu.length ? b.menu[0].j : 3) || far(a) - far(b));
     const addr = el("div", {}), v1 = v.trim(), out = [], spots = w.theme ? [] : placeHits(w, hits.length > 0);
@@ -941,7 +951,7 @@
     let cat = first("k", 0) || first("m", 0) || (c.genre === "c" && first("w", 0)) || first("k", 1) || first("m", 1) || most(0) || most(1) || cats[0], word = query || "", asking = !!query;
     const open = new Set(["c"]);                 // 「使っている」を開いてある分類。ソースは最初から見せる
     if (d == null && s) d = km(origin, s);
-    const sign = BOARD[c.id] || c.name.replace(/[（(].*?[）)]/g, ""), place = onMap(s ? `${sign} ${s.branch} ${PREF[s.p - 1]}` : sign);
+    const sign = BOARD[c.id] || c.name.replace(/[（(].*?[）)]/g, ""), place = onMap(s ? `${sign} ${s.branch.replace(/（.*?）/g, "")} ${PREF[s.p - 1]}` : sign);
 
     const menu = el("div", { className: "menu" }), bar = el("div", { className: "cats" });
     const scroll = el("div", { className: "scroll" });
@@ -1007,7 +1017,7 @@
       ? button({ className: "spot", "aria-expanded": "false", on: { click: () => { sibs.hidden = !sibs.hidden; spot.setAttribute("aria-expanded", String(!sibs.hidden)); scroll.scrollTop = 0; } } }, ...where)
       : el("p", {}, ...where);
     scroll.append(sibs,
-      acts([s && ["route", "経路", route(s), "Googleマップで経路を見る"], ["map", "Googleマップ", place, "Googleマップで見る"], ["out", "公式の表", c.url]]),
+      acts([s && ["route", "経路", route(s), "Googleマップで経路を見る"], ["map", "Googleマップ", place, "Googleマップで見る"], ["out", "公式の表", c.url.replace("{p}", p)]]),
       ...[notesBox(notes)].filter(Boolean), bar, menu,
       el("p", { className: "date" }, `${when ? `公式の表は${when}更新。` : ""}このアプリには${md(c.fetched)}に取り込みました。原材料は予告なく変わることがあります。注文の前に、公式の表とお店で確認してください。`));
     shop.node.replaceChildren(
@@ -1024,7 +1034,7 @@
 
   // チェーン以外のお店のページ
   function drawSpot(s, d) {
-    const g = GUIDE[s.g], v = fit(s), info = v && v.kind === "info", want = names(mask), nuts = NUTS.every((a) => want.includes(a));
+    const g = GUIDE[s.g], v = fit(s), info = v.kind === "info", want = names(mask), nuts = NUTS.every((a) => want.includes(a));
     if (d == null) d = km(origin, s);
     const site = s.w || (s.u && !/\.pdf|allerg/i.test(s.u) ? s.u : ""), body = [];
     if (info) {
@@ -1034,7 +1044,11 @@
         left.length && !told.includes("S") && (some || !open) ? el("p", { className: "note" }, `${label(left)}を使わない品があるかは、確かめられていません。お店に聞いてください。`) : null,
         s.u ? el("a", { className: "link", href: s.u, target: "_blank", rel: "noopener" }, "書かれているページを開く", icon("out")) : null));
     }
-    if (v && (!v.out || (v.menu && g.ok))) {
+    if (v.kind === "ask") {
+      const many = often(s);
+      body.push(el("section", { className: "box" }, el("h2", {}, "アレルギーの情報はまだありません"),
+        el("p", {}, many.length ? `${g.t}は、${label(many)}を使う料理が多い種類のお店です。使わない料理があるかは、お店に聞いてください。` : "お店のサイトや紹介記事に、アレルギーのことは見つかっていません。頼めるものがあるかは、お店に聞いてください。")));
+    } else if (!v.out || (v.menu && g.ok)) {
       // 選んだ品目が入っていることが多いところ。ナッツは1つにまとめる
       // 「小麦なしの品あり」のように、その品目の案内があるものは省く
       const told = new Set(info ? v.says.flatMap((k) => (TOLD[k].big && k !== "K" && TOLD[k].f) || []) : []), open = want.filter((a) => !told.has(a));
@@ -1043,7 +1057,8 @@
       const where = (a) => (many.some((x) => (a === "ナッツ" ? NUTS.includes(x) : x === a)) ? "この種類のお店では、多くの料理に入っています" : at[a] || (NUTS.includes(a) && at.ナッツ) || "この種類の料理ではあまり見かけませんが、確認してください");
       body.push(el("section", { className: "box maybe" }, el("h2", {}, "頼めそうなもの", el("i", {}, "推測")),
         el("p", { className: "big" }, (v.menu ? dish : g.ok).join("、")),
-        v.menu ? el("p", {}, "サイトのメニューにあった料理です。") : null,
+        v.menu ? el("p", {}, s.m ? "地元の紹介記事に出ていた料理です。" : "サイトのメニューにあった料理です。") : null,
+        v.menu && s.m && s.r && site ? el("a", { className: "link", href: s.r, target: "_blank", rel: "noopener" }, "紹介記事を開く", icon("out")) : null,
         many.length && v.out ? el("p", { className: "note" }, `${g.t}は、${label(many)}を使う料理が多い種類のお店です。`) : null,
         keys.length ? el("h3", {}, "入っていることが多いところ") : null,
         el("dl", {}, keys.flatMap((a) => [el("dt", {}, a === "ナッツ" ? (nuts ? "ナッツ類" : label(want.filter((x) => NUTS.includes(x)))) : a), el("dd", {}, where(a))])),
@@ -1062,10 +1077,10 @@
           el("p", {}, el("span", {}, g.t), el("span", {}, `${origin.label === "この範囲" ? "地図の中心" : origin.label}から${kmText(d)}`))),
           button({ className: "x", "aria-label": "閉じる", on: { click: back } }, icon("close")))),
       el("div", { className: "scroll" },
-        acts([["route", "経路", route(s), "Googleマップで経路を見る"], ["map", "Googleマップ", onMap(`${s.name} ${s.city}`), "Googleマップで見る"], s.tel && ["tel", "電話", `tel:${s.tel}`, "電話をかける"], site && ["out", "サイト", site, "お店のサイト"]]),
+        acts([["route", "経路", route(s), "Googleマップで経路を見る"], ["map", "Googleマップ", onMap(`${s.name} ${s.city}`), "Googleマップで見る"], s.tel && ["tel", "電話", `tel:${s.tel}`, "電話をかける"], site ? ["out", "サイト", site, "お店のサイト"] : s.r && ["out", "紹介記事", s.r, "お店の紹介記事"]]),
         plus.length ? el("p", { className: "plus" }, "サイトに書かれていたこと：", plus.join("・")) : null,
         ...body,
-        el("p", { className: "date" }, `${s.city}。場所と電話番号は公開データ（Overture Maps、OpenStreetMap）のもので、閉店や移転をしていることがあります。`,
+        el("p", { className: "date" }, `${s.city}。場所と電話番号は公開データ（Overture Maps、OpenStreetMap、営業許可の記録など）のもので、閉店や移転をしていることがあります。`,
           info ? `お店の案内は${md(SP.date)}に読み取りました。いまは変わっているかもしれません。` : "", "行く前に、電話かGoogleマップで確認してください。")));
   }
 
@@ -1121,7 +1136,7 @@
   function openAbout() {
     const li = (sign, t) => el("li", {}, sign, el("span", {}, t));
     const away = new Set(S.filter((s) => s.p !== 22).map((s) => s.c)), local = D.chains.filter((c) => !away.has(c));
-    const dates = (t, l) => el("details", { className: "drop" }, el("summary", {}, t), el("ul", { className: "src" }, l.map((c) => el("li", {}, el("a", { href: c.url, target: "_blank", rel: "noopener" }, c.name), el("span", {}, md(c.updated) || `取り込み ${md(c.fetched)}`)))));
+    const dates = (t, l) => el("details", { className: "drop" }, el("summary", {}, t), el("ul", { className: "src" }, l.map((c) => el("li", {}, el("a", { href: c.url.replace("{p}", pref), target: "_blank", rel: "noopener" }, c.name), el("span", {}, md(c.updated) || `取り込み ${md(c.fetched)}`)))));
     $("#about").replaceChildren(el("div", { className: "scroll" },
       el("div", { className: "pbar" }, button({ className: "plain", on: { click: back } }, "もどる")),
       el("div", { className: "brand" }, brand()),
@@ -1133,9 +1148,10 @@
         li(disc("rice", "info"), "お店のサイトなどに、アレルギーやグルテンフリーのことが書かれているお店。押すと、書かれていることと、そのページを見られます。"),
         li(disc("y", "guess"), "料理の種類や、サイトのメニューから見て、頼めるものがありそうなお店。原材料は調べていないので、必ずお店で聞いてください。"),
         li(disc("noodle", "weak"), "アレルギーの表や案内はあるけれど、選んだ品目を使う料理が多い種類のお店。"),
+        li(disc("c", "ask"), "まだ情報のないお店と、選んだ品目を使う料理が多い種類のお店。地図を大きくしたときと、名前で探したときに出ます。"),
         li(disc("b", "none"), "合う食事が見つからなかったチェーン。地図には出さず、「確認ずみ」の一覧の下にまとめています。選んだ品目が公式の表にないチェーンも同じです。")),
       el("p", { className: "note" }, "絵は、お店の料理の種類です。絵の料理が頼めるという意味ではありません。頼めるものは、お店を押して確かめてください。"),
-      el("p", { className: "note", style: "margin-top:8px" }, "お店が重なるところでは、絵が小さくなったり、隠れたりします。地図を拡大すると出てきます。"),
+      el("p", { className: "note", style: "margin-top:8px" }, "お店が重なるところでは、絵が小さくなったり、隠れたりします。地図を拡大すると出てきます。大きな駅の近くのように店の多いところでは、カフェや甘いもののお店を小さめに出しています。"),
       el("h2", {}, "料理の印"),
       el("ul", { className: "legend" },
         li(mark(0), "公式の表で、原材料に使っていないとされているもの。"),
@@ -1145,16 +1161,16 @@
       el("p", { className: "note", style: "margin-top:8px" }, "工場の製造ラインの共用を公表していないチェーンでは、共用していても「注意」が付きません。"),
       el("p", { className: "note", style: "margin-top:8px" }, "品数は、いま頼めるものを数えています。朝・ランチ・夜だけのメニューは、その時間のときだけ入ります。時間の区切りは店によって少し違います。"),
       el("p", { className: "note", style: "margin-top:8px" }, "同じ油で揚げる料理に小麦や卵が入っているときは、フライドポテトなども「注意」にしています。しゃぶしゃぶなどの肉や野菜も、選んだものがどのだしにも入っているときは「注意」です。"),
-      el("p", { className: "note", style: "margin-top:8px" }, `チェーン以外のお店のサイトは${md(SP.date)}に読み取りました。サイトのないお店や、画像だけで案内しているお店は、見つけられていないことがあります。静岡県は、メニューのページまで読んで、ほかの県よりくわしく調べています。`),
+      el("p", { className: "note", style: "margin-top:8px" }, `チェーン以外のお店のサイトは${md(SP.date)}に読み取りました。サイトのないお店や、画像だけで案内しているお店は、見つけられていないことがあります。静岡県は、メニューのページまで読んで、ほかの県よりくわしく調べています。県の西部（浜松・磐田・袋井・掛川・菊川・御前崎・湖西・森町）は、営業許可の記録と地元の紹介記事も合わせて、個人のお店まで探しました。`),
       el("h2", {}, "公式の表の更新日"),
       dates(`全国のお店（${D.chains.length - local.length}チェーン）`, D.chains.filter((c) => !local.includes(c))),
       dates(`静岡県のお店だけ（${local.length}チェーン）`, local),
-      el("p", { className: "note", style: "margin-top:16px" }, "「静岡県のお店だけ」のチェーンは、ほかの県では「案内あり」に出ることがあります。"),
+      el("p", { className: "note", style: "margin-top:16px" }, "「静岡県のお店だけ」のチェーンは、静岡県にしかないか、ほかの県のお店を入れていないものです。ほかの県では「案内あり」に出ることがあります。"),
       el("p", { className: "note", style: "margin-top:8px" }, "地域限定の品は、その地域のお店にだけ出しています。お弁当やおにぎりのお店のほかは、持ち帰り専用の商品を載せていないことがあります。"),
       el("h2", {}, "お店の場所と地図"),
       el("p", { className: "note" }, "新しい店や閉店した店、位置が少しずれている店があります。行く前に、電話かGoogleマップで確認してください。"),
       el("p", { className: "note", style: "margin-top:8px" }, "選んだ品目は、この端末の中だけで使います。地図とお店のデータは、見ている範囲の分だけを読み込みます。住所で探すときは、入れた文字を国土地理院の検索に送ります。"),
-      el("ul", { className: "src", style: "margin-top:12px" }, [["OpenStreetMap", "https://www.openstreetmap.org/copyright", "お店・駅・施設"], ["Overture Maps", "https://docs.overturemaps.org/attribution/", "お店"], ["All The Places", "https://www.alltheplaces.xyz/", "チェーンの店舗"], ["静岡県", "https://www.pref.shizuoka.jp/", "食べきり協力店の一覧"],
+      el("ul", { className: "src", style: "margin-top:12px" }, [["OpenStreetMap", "https://www.openstreetmap.org/copyright", "お店・駅・施設"], ["Overture Maps", "https://docs.overturemaps.org/attribution/", "お店"], ["All The Places", "https://www.alltheplaces.xyz/", "チェーンの店舗"], ["静岡県オープンデータ", "https://opendata.pref.shizuoka.jp/", "食べきり協力店、市のお店の一覧"], ["食品衛生申請等システム（厚生労働省）", "https://i2fas.mhlw.go.jp/faspub/_link.do", "営業許可の記録を加工"], ["位置参照情報（国土交通省）", "https://nlftp.mlit.go.jp/isj/", "住所から出したお店の位置に加工"],
         ["Geolonia 住所データ", "https://geolonia.github.io/japanese-addresses/", "市区町村"], ["国土地理院", "https://maps.gsi.go.jp/development/ichiran.html", "地図・住所検索"]].map(([t, u, w]) => el("li", {}, el("a", { href: u, target: "_blank", rel: "noopener" }, t), el("span", {}, w))))));
     openPage($("#about"), "#aboutTitle");
     push(() => closePage($("#about")));

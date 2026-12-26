@@ -18,7 +18,7 @@ from common import ALIAS, CANON, Table, allergen, clean_name, get, nfkc
 from extra_sources import ALL28, copied, kept, listed
 from more_sources import pdf
 from sources import soup
-from wide_sources import ALL29, ALL_M, MAP28, YMD, link, newest, sheet
+from wide_sources import ALL29, ALL_M, MAP28, YMD, by_pref, link, newest, sheet
 
 ALIAS.update({"ながいも": "やまいも", "長いも": "やまいも", "牛": "牛肉", "豚": "豚肉", "鶏": "鶏肉"})
 EIGHT_ = ["卵", "乳", "小麦", "落花生", "そば", "えび", "かに", "くるみ"]
@@ -366,7 +366,7 @@ def jiichiro(tmp):
                 t.add(ALL29, name=kind, cat="お菓子", marks={x: "●" for x in pick(flat(box))})
             elif re.search("大平台|掛川|静岡|遠鉄", flat(h)):          # よその県の店だけの品は載せない
                 shop, name = re.fullmatch(r"(.+?)限定\s+(.+)", flat(h)).groups()
-                t.add(ALL29, name=f"{name}({shop})", cat="店舗限定", marks={x: "●" for x in pick(flat(box))})
+                t.add(ALL29, name=f"{name}({shop})", cat="店舗限定", marks={x: "●" for x in pick(flat(box))}, pref=[22])
     return t
 
 
@@ -431,12 +431,14 @@ CRIE = "卵 乳 小麦 えび カシューナッツ かに くるみ そば 落�
 
 def crie(tmp):
     """カフェ・ド・クリエ。罫線のない表なので、見出しの「卵」から「大豆」までの間を等分して列を決め、印の位置と照らす。
-    4・5ページは地方ごとの献立で、静岡は「東海・関西・中四国地区」。"""
+    4・5ページは地方ごとの献立で、1ページに2つの地方が上下に並んでいる。"""
     h = get("https://c-united.co.jp/crie/calorie/", tries=5).decode("utf-8")
     url = max(re.findall(r"/crie-maison/crie/calorie/pdf/\d{6}_crie_calorie\.pdf", h))
     p, t = pdf(tmp, "crie", "https://c-united.co.jp" + url), Table()
     y = re.search(r"/(\d\d)(\d\d)(\d\d)_", url).groups()
     t.updated = f"20{y[0]}-{y[1]}-{y[2]}"
+    area = {4: (list(range(2, 15)), list(range(21, 40))), 5: (list(range(40, 47)), [1, 47])}      # 関東・東北、東海・関西・中四国／九州、北海道・沖縄（甲信越と北陸は、どこに入るか書かれていない）
+    local = {}
     with pdfplumber.open(p) as d:
         for no, pg in enumerate(d.pages, 1):
             ws = [{"x": w["x0"], "y": (w["top"] + w["bottom"]) / 2, "t": nfkc(w["text"])} for w in pg.extract_words()]
@@ -457,18 +459,29 @@ def crie(tmp):
                     dots[q][CRIE[k]] = "●"
                 elif (194 if no > 3 else 150) < w["x"] < cal - 12:
                     name[q].append(w)
-            if no in (4, 5):                                   # 地方の名前は、その献立の行のまん中に書いてある
-                here = [w["y"] for w in ws if w["x"] < 150 and "東海" in w["t"]]
-                if not here:
-                    continue
-                rows = [q for q in rows if q > 2 * here[0] - rows[-1] - 5]
+            if no in (4, 5):
+                side = "".join(w["t"] for w in sorted(ws, key=lambda w: (round(w["y"]), w["x"])) if w["x"] < 150 and 100 < w["y"])
+                if not (("関東・東北" in side and "東海・関西・中四国" in side) if no == 4 else "九州地区" in side and "北海道" in side):
+                    raise ValueError(f"{no}ページの地方の分け方が変わりました: {side[:60]}")
+            first, part = None, 0
             for q in rows:
                 ts = [w["t"] for w in sorted(name[q], key=lambda w: w["x"])]
                 jp = [i for i, x in enumerate(ts) if re.search("[ぁ-んァ-ヶ一-龠]", x)]
                 end = jp[-1] + 1 if jp else len(ts)             # 日本語の名前が図になっている品は、英語の名前のまま載せる
                 size = ts[end] if end < len(ts) and re.fullmatch("[RLS]|XL", ts[end]) else ""
                 n = re.sub(r"(?<=[ぁ-んァ-ヶ一-龠)])\s*[A-Z][a-z]+( [A-Za-z&-]+)*(?=\s*※|$)", "", clean_name(" ".join(ts[:end])))
-                t.add(CRIE, name=(n + (" " + size if size else "")).lstrip("★"), cat="ドリンク" if no <= 3 else "フード", marks=dots[q])
+                n = (n + (" " + size if size else "")).lstrip("★")
+                if no in (4, 5):
+                    first, part = first or n, part + (n == first)      # 同じ品からまた始まったら、次の地方
+                    m = re.search(r"\((東海|関西・中四国)\)$", n)
+                    ps = {"東海": [21, 22, 23, 24], "関西・中四国": list(range(25, 40))}[m.group(1)] if m else area[no][part]
+                    k = (tuple(CRIE), n[:m.start()] if m else n, "フード", json.dumps(dots[q], ensure_ascii=False, sort_keys=True))
+                    local.setdefault(k, set()).update(ps)
+                    continue
+                t.add(CRIE, name=n, cat="ドリンク" if no <= 3 else "フード", marks=dots[q])
+            if no in (4, 5) and part != 1:
+                raise ValueError(f"{no}ページの地方が2つに分かれません")
+    by_pref(t, local, [p for a in area.values() for b in a for p in b])
     return t
 
 

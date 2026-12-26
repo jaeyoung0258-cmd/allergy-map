@@ -14,7 +14,7 @@ import urllib.parse
 
 import pdfplumber
 
-from common import fill, ALIAS, CANON, IGNORED, Table, allergen, clean_name, find_date, get, marks_of, nfkc, pdf_text, session, squash, sym
+from common import fill, ALIAS, CANON, IGNORED, Table, allergen, clean_name, covered, find_date, get, marks_of, nfkc, pdf_text, session, squash, sym
 from extra_sources import ALL28, COPIED, NUTS, add_side, colo, copied, kept, listed, monteroza
 from more_sources import empty, heading, heads, is_head, pdf, skylark, split_rows, tables, upright
 from sources import find_link, soup
@@ -203,21 +203,41 @@ def webtable(tb, cid=""):
 
 
 # ---------------------------------------------------------------- お弁当
+PREF47 = ("北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 "
+          "鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県").split()
+KYUSHU = list(range(40, 47))
+
+
+def by_pref(t, rows, every):
+    """rows = {(列, 名前, 区分, 印): 売っている都道府県の番号}。全部の県にある品は限定なし、多くの県にある品は「そこ以外」にして足す。"""
+    for (cur, n, cat, marks), ps in rows.items():
+        ps = sorted(ps)
+        t.add(list(cur), name=n, cat=cat, marks=json.loads(marks), pref=[] if len(ps) == len(every) else ps if len(ps) * 2 <= len(every) else sorted(-p for p in set(every) - set(ps)))
+
+
 def hottomotto(tmp):
-    """県ごとのページのうち、静岡県の分。"""
-    s = soup(get("https://www.hottomotto.com/menu_list/info/22"))
-    if "静岡県のアレルギー" not in s.get_text():
-        raise ValueError("静岡県のページではありません")
-    t = Table()
-    t.updated = newest(s.get_text(" "), r"更新日\s*[:：]\s*" + SLASH)
-    for tb in s.find_all("table"):
-        r = webtable(tb)
-        cur = heads(r[0])
-        if not is_head(cur, 28):
-            continue
-        cat = clean_name(tb.find_previous("h2").get_text(" ", strip=True))
-        for x in r[1:]:
-            t.add(cur, name=clean_name(x[0]), cat=cat, marks=marks_of(cur, x))
+    """都道府県ごとの47ページ。県によって売っている品がちがい、同じ名前でも印がちがうことがあるので、全部読む。"""
+    t, rows = Table(), {}
+    for no in range(1, 48):
+        s = soup(get(f"https://www.hottomotto.com/menu_list/info/{no}", tries=5))
+        if PREF47[no - 1] + "のアレルギー" not in s.get_text():
+            raise ValueError(f"{PREF47[no - 1]}のページではありません")
+        t.updated = max(t.updated, newest(s.get_text(" "), r"更新日\s*[:：]\s*" + SLASH))
+        n = 0
+        for tb in s.find_all("table"):
+            r = webtable(tb)
+            cur = heads(r[0])
+            if not is_head(cur, 28):
+                continue
+            cat = clean_name(tb.find_previous("h2").get_text(" ", strip=True))
+            for x in r[1:]:
+                k = (tuple(covered(cur)), clean_name(x[0]), cat, json.dumps(marks_of(cur, x), ensure_ascii=False, sort_keys=True))
+                rows.setdefault(k, set()).add(no)
+                n += 1
+        if n < 80:
+            raise ValueError(f"{PREF47[no - 1]}の表が短すぎます: {n}品")
+        time.sleep(.4)
+    by_pref(t, rows, range(1, 48))
     return t
 
 
@@ -302,6 +322,14 @@ def doutor(shop):
                     nm = clean_name(re.sub(r"[A-Za-z][A-Za-z ,.'&()/~-]{6,}$", "", nfkc(x[2])))
                     if nm and "Egg" not in x:
                         t.add(cur, name=nm, cat=f"{kind}|{clean_name(x[0])}", memo=clean_name(x[1]), marks=marks_of(cur, x))
+        only = {}
+        for r in t.rows:                                   # 「ミックスサンド(九州)」は九州だけの品。ふつうの「ミックスサンド」は、九州のほかの品になる
+            if m := re.search(r"\s*\((九州・沖縄|九州|沖縄|北海道)\)$", r["name"]):
+                r["name"], r["pref"] = r["name"][:m.start()], {"九州": KYUSHU, "沖縄": [47], "九州・沖縄": KYUSHU + [47], "北海道": [1]}[m.group(1)]
+                only.setdefault(r["name"], set()).update(r["pref"])
+        for r in t.rows:
+            if r["name"] in only and not r.get("pref"):
+                r["pref"] = sorted(-p for p in only[r["name"]])
         return t
     return f
 
@@ -1225,9 +1253,12 @@ def joined(f, *pairs):
     return g
 
 
+YUDE = sheet("yudetaro", ("https://yudetaro.jp/menu", r"/yude_calorie\d+\.pdf"), 2, 0, n=7)
+
+
 def yudetaro(tmp):
-    """ゆで太郎と、同じ店の中にあるもつ次郎。表のPDFは別々（静岡県の店は、どこも両方のメニューがある）。"""
-    t = sheet("yudetaro", ("https://yudetaro.jp/menu", r"/yude_calorie\d+\.pdf"), 2, 0, n=7)(tmp)
+    """ゆで太郎と、同じ店の中にあるもつ次郎。表のPDFは別々。もつ次郎のない店は、yudetaro1（ゆで太郎の表だけ）にしている。"""
+    t = YUDE(tmp)
     m = sheet("motsujiro", ("https://yudetaro.jp/menu", r"/motsu_calorie\d{6}\.pdf"), 2, 0, n=7)(tmp)
     if set(m.cov) != set(t.cov):
         raise ValueError("ゆで太郎ともつ次郎で、載っている品目がちがいます")
@@ -1260,7 +1291,7 @@ def ginsara(tmp):
 # ---------------------------------------------------------------- 静岡県の店（続き）
 def stamina(tmp):
     """すたみな太郎（食べ放題）。使っている品目は、欄ではなく言葉で並んでいる。右の欄は、工場で混ざる可能性。
-    店の種類ごとに○の欄がある。静岡県の2店は、ふつうの店（静岡西店）と PREMIUM BUFFET（浜松西インター店）なので、その2つの欄だけを見る。"""
+    店の種類ごとに○の欄がある。ふつうの店と PREMIUM BUFFET の2つの欄を見て、片方だけの品には印を付ける（静岡西店はふつうの店、浜松西インター店は PREMIUM BUFFET）。"""
     p = link("stamina", tmp, ("https://staminataro.jp/menu/", r"アレルゲン情報"))
     t = Table()
     t.updated = newest(pdf_text(p, 1, 1), r"(\d{4})\.(\d{1,2})\.(\d{1,2})\s*現在")
@@ -1277,7 +1308,7 @@ def stamina(tmp):
         if not west and not pre:
             continue
         nm = re.sub(r"\s*※店舗店?限定$", "(一部の店)", nm)
-        t.add(ALL28, name=nm, cat=clean_name(r[0]) + ("" if west and pre else "｜静岡西店" if west else "｜浜松西インター店"), marks={**{x: "▲" for x in words(r[m:])}, **{x: "●" for x in words(r[k:m])}})
+        t.add(ALL28, name=nm, cat=clean_name(r[0]) + ("" if west and pre else "｜ふつうの店" if west else "｜PREMIUM BUFFET"), marks={**{x: "▲" for x in words(r[m:])}, **{x: "●" for x in words(r[k:m])}})
     return t
 
 
@@ -1477,7 +1508,7 @@ ALL = {
     "sugakiya": sheet("sugakiya", "https://sugakico.co.jp/pdf/information/sugakiya_allergen.pdf", 0, "page", pages=[1, 6], prep=lambda n, c, m: (n, c, m) if set("".join(m.values())) <= set("●□") else None),
     "rairaitei": rairaitei, "ichiran": ichiran, "ippudo": sheet("ippudo", ippudo_url, 0, "page", pages=[1]), "ramenexpress": sheet("ramenexpress", ippudo_url, 0, "page", pages=[4]),
     "ajisen": sheet("ajisen", "https://www.aji1000.co.jp/assets/media/allergy-list.pdf", 1),
-    "yudetaro": yudetaro,
+    "yudetaro": yudetaro, "yudetaro1": YUDE,
     "yokozuna": joined(sheet("yokozuna", "https://www.4527.com/menu/allergy.pdf", 1, 0, under=2, mon=r"(\d{4})年(\d{1,2})月現在", prep=lambda n, c, m: (n, "トッピング" if c in ("ト", "ッピ", "ン", "グ") else c, m)), ("ぴり辛餃子", "黒豚餃子")),
     "makotoya": sheet("makotoya", "https://www.makotofood.co.jp/img/allergen2015.pdf", 1, 0, pages=[1], skip="^メニュー名$"),
     "ogiso": sheet("ogiso", "https://www.ogiso-seifunjo.com/assets/pdf/allergen.pdf", 1, 0, n=8, other=11),
