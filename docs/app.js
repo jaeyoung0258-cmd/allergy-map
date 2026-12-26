@@ -12,6 +12,9 @@
   const ORDER = ["卵", "乳", "小麦", "そば", "落花生", "えび", "かに", ...NUTS, "ごま", "大豆", "牛肉", "鶏肉", "豚肉", "さけ", "さば", "いか", "いくら", "あわび",
     "オレンジ", "キウイフルーツ", "バナナ", "もも", "りんご", "やまいも", "ゼラチン"];
   const WATER = [180, 227, 237], GREEN = [178, 226, 192], ROAD = [255, 226, 160];      // 地図の水・高速道路・国道の色
+// Googleマップで探すときの店の名前（2つの店名を1つにまとめているチェーンは、看板の名前にする）と、都道府県
+  const BOARD = { yudetaro: "ゆで太郎", uogashi: "沼津魚がし鮨", gabuchiki: "がブリチキン", nihonichi: "日本一", torina: "鳥ぷろ", takohai: "タコとハイボール", bricco: "カインズキッチン", shirokuc: "おひつごはん四六時中", shirokud: "おひつごはん四六時中" };
+  const PREF = "北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県".split(" ");
   const GENRES = [["all", "すべて"], ["f", "レストラン・定食"], ["s", "すし・海鮮"], ["y", "焼肉・鍋"], ["d", "丼・麺・カレー"], ["b", "バーガー・チキン"], ["c", "カフェ・甘いもの"]];
   // 一覧と地図に出すもの。chain=公式の表で確認できる店 info=お店のサイトなどにアレルギーの案内がある店 guess=料理の種類から見た候補
   const KINDS = [["all", "すべて"], ["chain", "確認ずみ", "ok"], ["info", "案内あり", "info"], ["guess", "頼めそう", "guess"]];
@@ -64,6 +67,9 @@
     return t.content.firstChild;
   };
   const icon = (k) => draw(ICON[k], 24);
+  // お店の画面のボタン。チェーンもそれ以外も、同じ並びで出す
+  const route = (s) => `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`, onMap = (q) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+  const acts = (l) => el("div", { className: "acts" }, l.filter(Boolean).map(([ic, t, href, say], i) => el("a", { href, "aria-label": say || t, ...(ic === "tel" ? {} : { target: "_blank", rel: "noopener" }), className: i ? "" : "go" }, icon(ic), el("span", {}, t))));
   const mark = (j) => draw(SHAPE[j], 20, `class="mk m${j}" role="img" aria-label="${SAY[j]}"`);      // 0=使っていない 1=注意 2=使っている
   // お店の絵。白いお皿に料理をのせ、縁の色と右下の印で、どこまで分かっているかを表す
   //   ok=使っていない食事がある care=注意つきの食事だけ info=お店の案内がある（weak=合う料理は少なそう） guess=分からない・推測 none=食事が見つからない
@@ -916,8 +922,7 @@
     let cat = first("k", 0) || first("m", 0) || first("k", 1) || first("m", 1) || first("s", 0) || cats[0], word = query || "", asking = !!query;
     const open = new Set(["c"]);                 // 「使っている」を開いてある分類。ソースは最初から見せる
     if (d == null && s) d = km(origin, s);
-    const place = encodeURIComponent(`${c.name} ${s ? s.branch : ""}`.trim());
-    const go = s ? `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}` : `https://www.google.com/maps/search/?api=1&query=${place}`;
+    const sign = BOARD[c.id] || c.name, place = onMap(s ? `${sign} ${s.branch} ${PREF[s.p - 1]}` : sign);
 
     const menu = el("div", { className: "menu" }), bar = el("div", { className: "cats" });
     const scroll = el("div", { className: "scroll" });
@@ -983,9 +988,7 @@
       ? button({ className: "spot", "aria-expanded": "false", on: { click: () => { sibs.hidden = !sibs.hidden; spot.setAttribute("aria-expanded", String(!sibs.hidden)); scroll.scrollTop = 0; } } }, ...where)
       : el("p", {}, ...where);
     scroll.append(sibs,
-      el("div", { className: "acts" },
-        el("a", { className: "go", href: go, target: "_blank", rel: "noopener" }, icon("route"), s ? "経路を見る" : "地図で探す"),
-        el("a", { href: c.url, target: "_blank", rel: "noopener" }, icon("out"), "公式の表")),
+      acts([s && ["route", "経路", route(s), "Googleマップで経路を見る"], ["map", "Googleマップ", place, "Googleマップで見る"], ["out", "公式の表", c.url]]),
       ...[notesBox(notes)].filter(Boolean), bar, menu,
       el("p", { className: "date" }, `${when ? `公式の表は${when}更新。` : ""}このアプリには${md(c.fetched)}に取り込みました。原材料は予告なく変わることがあります。注文の前に、公式の表とお店で確認してください。`));
     shop.node.replaceChildren(
@@ -1004,8 +1007,6 @@
   function drawSpot(s, d) {
     const g = GUIDE[s.g], v = fit(s), info = v && v.kind === "info", want = names(mask), nuts = NUTS.every((a) => want.includes(a));
     if (d == null) d = km(origin, s);
-    const go = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.name} ${s.city}`)}`;
-    const ext = (cls, href, ic, t) => el("a", { className: cls, href, target: "_blank", rel: "noopener" }, icon(ic), t);
     const site = s.w || (s.u && !/\.pdf|allerg/i.test(s.u) ? s.u : ""), body = [];
     if (info) {
       const told = v.says, some = told.some((k) => "WENMVPwv".includes(k)), open = told.some((k) => !TOLD[k].f), left = want.filter((a) => !told.some((k) => TOLD[k].f && k !== "K" && TOLD[k].f.includes(a)));
@@ -1042,7 +1043,7 @@
           el("p", {}, el("span", {}, g.t), el("span", {}, `${origin.label === "この範囲" ? "地図の中心" : origin.label}から${kmText(d)}`))),
           button({ className: "x", "aria-label": "閉じる", on: { click: back } }, icon("close")))),
       el("div", { className: "scroll" },
-        el("div", { className: `acts${s.tel && site ? " three" : ""}` }, ext("go", go, "map", "Googleマップで見る"), s.tel ? el("a", { href: `tel:${s.tel}` }, icon("tel"), "電話") : null, site ? ext("", site, "out", "サイト") : null),
+        acts([["route", "経路", route(s), "Googleマップで経路を見る"], ["map", "Googleマップ", onMap(`${s.name} ${s.city}`), "Googleマップで見る"], s.tel && ["tel", "電話", `tel:${s.tel}`, "電話をかける"], site && ["out", "サイト", site, "お店のサイト"]]),
         plus.length ? el("p", { className: "plus" }, "サイトに書かれていたこと：", plus.join("・")) : null,
         ...body,
         el("p", { className: "date" }, `${s.city}。場所と電話番号は公開データ（Overture Maps、OpenStreetMap）のもので、閉店や移転をしていることがあります。`,
