@@ -19,7 +19,7 @@
   const WHY = {
     L: "製造ラインを共有", O: "揚げ油を共用", o: "揚げ油を共用しているかも", T: "調理器具を共用", S: "工場や店内で触れる可能性",
     F: "揚げ油の原料", Q: "原料に混ざっている可能性", N: "そばと同じ湯・器具", G: "種類のわからない魚介を使用", D: "公式の表の印が食いちがっている",
-    Y: "公式の表が古い", V: "名前に「ナッツ」とある（種類は書かれていない）",
+    Y: "公式の表が古い", V: "名前に「ナッツ」とある（種類は書かれていない）", A: "杏仁はアーモンドと近い（公式の表に欄がない）",
   };
   const SAY = ["使っていない", "注意", "使っている"];
   // 印の形。1品ずつの印と、お店の絵の右下に付く印で、同じものを使う
@@ -106,11 +106,13 @@
   const brief = (list) => { const t = label(list).split("・"); return t.length > 4 ? `${t.slice(0, 3).join("・")}など${list.length}品目` : t.join("・"); };
   // しゃぶしゃぶの肉や野菜（r.b）は、だしで煮る。選んだ品目が、選べるだしのどれにも入っているか
   const noSoup = (c) => !!c.soup && c.soup.every((u) => u & mask), soupWhy = (c) => (c.soup.length > 1 ? "どのだしにも入っている" : "だしに入っている");
+  // 表に欄がない品目のうち、1品ずつ「注意」にするもの。選んだ品目がひとつも載っていない店では、全部
+  const unlisted = (c) => (mask & ~c.nocover ? c.nocover & ~SOFTBIT : c.nocover);
   // 0=原材料に使っていない 1=混ざる可能性・情報なし 2=使っている
   function judge(r, c) {
     if (r.u & mask) return 2;
     if (r.b && noSoup(c)) return 1;
-    let p = (r.x || 0) | (c.nocover & ~SOFTBIT);
+    let p = (r.x || 0) | unlisted(c);
     for (const k in r.p) p |= r.p[k];
     return p & mask ? 1 : 0;
   }
@@ -121,7 +123,7 @@
       out.push(all.length ? `${label(all)}：${soupWhy(c)}` : `だし：選んだもののどれかが、${soupWhy(c)}`);
     }
     for (const k in r.p || {}) if (r.p[k] & mask) out.push(`${label(names(r.p[k] & mask))}：${WHY[k]}`);
-    const none = ((r.x || 0) | (c.nocover & ~SOFTBIT)) & mask;
+    const none = ((r.x || 0) | unlisted(c)) & mask;
     if (none) out.push(`${label(names(none))}：公式の表に情報なし`);
     return out;
   }
@@ -971,7 +973,7 @@
     }
 
     const notes = c.notes.filter(([, , only]) => !only || only & mask), old = days(c.fetched), when = md(c.updated);
-    if (n.miss.length) notes.push([`${n.miss.length > 1 && n.miss.every((a) => NUTS.includes(a)) ? "一部のナッツ" : n.miss.length > 2 ? `${n.miss.length}品目` : label(n.miss)}は不明`, `${label(n.miss)}は公式の表に載っていないので、判定できません。`]);
+    if (n.miss.length) notes[n.miss.some((a) => a !== "ピスタチオ") ? "unshift" : "push"]([`${n.miss.length > 1 && n.miss.every((a) => NUTS.includes(a)) ? "一部のナッツ" : n.miss.length > 2 ? `${n.miss.length}品目` : label(n.miss)}は不明`, `${label(n.miss)}は公式の表に載っていないので、判定できません。`]);      // ピスタチオは、ほとんどの表にまだ欄がない
     if (noSoup(c)) notes[c.menus.some((r) => r.b && r.g === "m") ? "unshift" : "push"]([soupWhy(c).replace("だし", "鍋のだし"), `${label(names(c.soup.reduce((a, u) => a & u) & mask)) || "選んだもののどれか"}が、${c.soup.length > 1 ? "どの鍋のだしにも" : "鍋のだしに"}入っています。だしで煮る肉や野菜は「注意」にしています。お湯で煮られるかなどは、お店に聞いてください。`]);
     if (old > 14) notes.unshift([`${old}日前のデータ`, "公式の表をしばらく読み取れていません。必ず公式の表も見てください。"]);
     const where = [s && s.branch, s ? `${origin.label === "この範囲" ? "地図の中心" : origin.label}から${kmText(d)}` : "近くにお店が見つかりません"].filter(Boolean).map((v) => el("span", {}, v));

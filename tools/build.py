@@ -549,6 +549,8 @@ def convert(chain, table):
                     p["D"] = p.get("D", 0) | BIT[a]
         if ANY_NUT.search(n) and not u & NUTS:
             p["V"] = NUTS
+        if "杏仁" in n and BIT["アーモンド"] & ~(u | sum(BIT[b] for b in table.cov)):      # 杏仁はアーモンドと近い。表に欄があって印がなければ、そのまま
+            p["A"] = BIT["アーモンド"]
         return u, p
 
     def bits(marks):
