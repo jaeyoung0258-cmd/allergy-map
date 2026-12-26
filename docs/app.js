@@ -63,7 +63,10 @@
   };
   const words = (n) => n.split(/[ \u3000]+/).flatMap((w, i) => [i ? " " : "", el("span", {}, w)]);      // 店の名前は空白のところで折り返す
   // 1文字だけ次の行にこぼれる長さ（全角で10〜11文字）の名前は、少し小さくして1行に入れる
-  const slim = (n) => (n.split(/[ \u3000]+/).some((w) => { const k = [...w].reduce((t, x) => t + (x < "\u0100" ? 0.56 : 1), 0); return k > 9 && k <= 11; }) ? "slim" : "");
+  const slim = (n) => {
+    const w = n.split(/[ \u3000]+/).map((x) => [...x].reduce((t, ch) => t + (ch < "\u0100" ? 0.56 : 1), 0)), all = w.reduce((t, x) => t + x + 0.35, -0.35);
+    return [...w, all].some((k) => k > 9 && k <= 11) ? "slim" : "";
+  };
   const draw = (inner, box, attrs = 'aria-hidden="true"') => {      // このファイルに書いた図だけを渡す
     const t = document.createElement("template");
     t.innerHTML = `<svg viewBox="0 0 ${box} ${box}" ${attrs}>${inner}</svg>`;
@@ -166,7 +169,7 @@
     n.blind = (mask & ~c.nocover) === 0;      // 選んだ品目がひとつも表に載っていない店
     n.tone = n.blind ? "guess" : n.ok ? "ok" : n.care ? "care" : "none";
     const what = c.genre === "c" ? "メニュー" : "食事";
-    n.say = n.blind ? "選んだ品目は公式の表に載っていません" : n.ok ? `使っていない${what} ${n.ok}品` : n.care ? `注意つきの${what}だけ ${n.care}品`
+    n.say = n.blind ? "選んだ品目は公式の表に載っていません" : n.ok ? `使っていない${what} ${n.ok + (c.genre === "c" ? n.s[0] : 0)}品` : n.care ? `注意つきの${what}だけ ${n.care}品`
       : n.s[0] + n.w[0] ? `食事はなし、サイドなど ${n.s[0] + n.w[0]}品` : "合うものは見つかりませんでした";
     stats.set(key, n);
     return n;
