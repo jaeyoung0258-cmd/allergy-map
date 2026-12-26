@@ -13,16 +13,17 @@
     "オレンジ", "キウイフルーツ", "バナナ", "もも", "りんご", "やまいも", "ゼラチン"];
   const WATER = [180, 227, 237], GREEN = [178, 226, 192], ROAD = [255, 226, 160];      // 地図の水・高速道路・国道の色
 // Googleマップで探すときの店の名前（2つの店名を1つにまとめているチェーンは、看板の名前にする）と、都道府県
-  const BOARD = { yudetaro: "ゆで太郎", uogashi: "沼津魚がし鮨", gabuchiki: "がブリチキン", nihonichi: "日本一", torina: "鳥ぷろ", takohai: "タコとハイボール", bricco: "カインズキッチン", shirokuc: "おひつごはん四六時中", shirokud: "おひつごはん四六時中" };
+  const BOARD = { yudetaro: "ゆで太郎", uogashi: "沼津魚がし鮨", gabuchiki: "がブリチキン", nihonichi: "日本一", torina: "鳥ぷろ", takohai: "タコとハイボール", bricco: "カインズキッチン", shirokuc: "おひつごはん四六時中", shirokud: "おひつごはん四六時中",
+    flo: "FLO PRESTIGE PARIS", kandon: "韓丼", chikuya: "知久屋", yuzuan: "ゆず庵", kamatora: "釜寅", sekishuan: "石舟庵", tsubakian: "ぎをん椿庵", torisho: "鶏笑", bariyasu: "白木屋 バリヤス酒場", kabaya: "かば屋", yakitateya: "焼きたて屋", waratako: "笑たこ", maisen: "まい泉" };
   const PREF = "北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県".split(" ");
-  const GENRES = [["all", "すべて"], ["f", "レストラン・定食"], ["s", "すし・海鮮"], ["y", "焼肉・鍋"], ["d", "丼・麺・カレー"], ["b", "バーガー・チキン"], ["c", "カフェ・甘いもの"]];
+  const GENRES = [["all", "すべて"], ["k", "おこさま"], ["f", "レストラン・定食"], ["s", "すし・海鮮"], ["y", "焼肉・鍋"], ["d", "丼・麺・カレー"], ["b", "バーガー・チキン"], ["c", "カフェ・甘いもの"]];
   // 一覧と地図に出すもの。chain=公式の表で確認できる店 info=お店のサイトなどにアレルギーの案内がある店 guess=料理の種類から見た候補
   const KINDS = [["all", "すべて"], ["chain", "確認ずみ", "ok"], ["info", "案内あり", "info"], ["guess", "頼めそう", "guess"]];
   const GROUPS = [["k", "おこさま"], ["m", "食事"], ["s", "サイド"], ["w", "デザート"], ["d", "ドリンク"], ["c", "ソース・調味料"]];
   const WHY = {
     L: "製造ラインを共有", O: "揚げ油を共用", o: "揚げ油を共用しているかも", T: "調理器具を共用", S: "工場や店内で触れる可能性",
     F: "揚げ油の原料", Q: "原料に混ざっている可能性", N: "そばと同じ湯・器具", G: "種類のわからない魚介を使用", D: "公式の表の印が食いちがっている",
-    Y: "公式の表が古い", V: "名前に「ナッツ」とある（種類は書かれていない）", A: "杏仁はアーモンドと近い（公式の表に欄がない）", R: "抜いてもらえる食材に入っている",
+    Y: "公式の表が古い", V: "名前に「ナッツ」とある（種類は書かれていない）", A: "杏仁はアーモンドと近い（公式の表に欄がない）", R: "外せる食材に入っている",
   };
   const SAY = ["使っていない", "注意", "使っている"];
   // 印の形。1品ずつの印と、お店の絵の右下に付く印で、同じものを使う
@@ -190,7 +191,9 @@
     return [tag, [...new Set(list.map((r) => r.n.replace(/[(（][^)）]*貫[)）]/g, "").trim()))]];
   }
 
-  const inGenre = (c) => genre === "all" || c.genre === genre;
+  // 上の種類の絞り込み。「おこさま」は、使っていないおこさまの食事があるチェーンと、お子様メニューのあるお店
+  const inGenre = (c, p) => genre === "all" || (genre === "k" ? stat(c, p).k[0] > 0 : c.genre === genre);
+  const spotIn = (s) => genre === "all" || (genre === "k" ? (s.f || "").includes("k") : GUIDE[s.g].k === genre);
   function km(a, b) {
     const r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos(((a.lat + b.lat) / 2) * r), y = (b.lat - a.lat) * r;
     return Math.sqrt(x * x + y * y) * 6371;
@@ -486,13 +489,13 @@
       return l.filter(({ s }) => { const key = `${Math.floor(s.lon * sx)}_${Math.floor(s.lat * sy)}`; return s === sel || (!had.has(key) && had.add(key)); });
     };
     // チェーン。食事を確かめられなかった店は、開いているときだけ出す
-    let list = tidy(S.filter((s) => s === sel || ((kind === "all" || kind === "chain") && inside(s) && inGenre(s.c) && sure(s))).map((s) => ({ s, k: stat(s.c, s.p).tone })));
+    let list = tidy(S.filter((s) => s === sel || ((kind === "all" || kind === "chain") && inside(s) && inGenre(s.c, s.p) && sure(s))).map((s) => ({ s, k: stat(s.c, s.p).tone })));
     if (z < 16) list = thin(list, 30);
     // チェーン以外は、数が多いので近づいたときだけ出す
     const from = { all: [12, 14], chain: [99, 99], info: [10, 99], guess: [99, 13] }[kind], cap = { info: 90, weak: 60, guess: 120 };
     const area = SP && z >= Math.min(...from) ? files(y0, y1, x0, x1) : [];
     if (area.length && sum(area) < 9000) {
-      const more = tidy(spotsIn(area).filter((s) => s !== sel && inside(s) && (genre === "all" || GUIDE[s.g].k === genre)).map((s) => ({ s, v: fit(s), k: kindOf(fit(s)) }))
+      const more = tidy(spotsIn(area).filter((s) => s !== sel && inside(s) && spotIn(s)).map((s) => ({ s, v: fit(s), k: kindOf(fit(s)) }))
         .filter((x) => x.v && !(x.k === "weak" && kind === "all") && z >= from[x.v.kind === "info" ? 0 : 1]));
       list.push(...thin(more, z < 16 ? 30 : 12).filter((x) => cap[x.k]-- > 0));
     }
@@ -668,7 +671,7 @@
     const by = new Map();                       // チェーンごとに、20km以内でいちばん近い店
     for (const x of within(S, origin, 20)) {
       const a = by.get(x.s.c);
-      if (inGenre(x.s.c) && (!a || x.d < a.d)) by.set(x.s.c, x);
+      if (inGenre(x.s.c, x.s.p) && (!a || x.d < a.d)) by.set(x.s.c, x);
     }
     const rate = (x) => { const n = stat(x.s.c, x.s.p); return n.ok * 1000 + n.care; };
     const away = (x) => x.d + (all && x.s.c.genre === "c" ? 6 : 0);      // 「すべて」では、カフェを食事の店より少しうしろに
@@ -676,7 +679,7 @@
     const yes = near.filter((x) => sure(x.s)), no = near.filter((x) => !sure(x.s));
     // 案内ありは15km、候補は8km（少なければ20km）まで
     const got = { info: [], guess: [] }, far = Math.min(15, SP ? reach(origin) : 15);
-    for (const x of spotsNear(origin)) { const v = fit(x.s); if (v && (genre === "all" || GUIDE[x.s.g].k === genre)) got[v.kind].push(x); }
+    for (const x of spotsNear(origin)) { const v = fit(x.s); if (v && spotIn(x.s)) got[v.kind].push(x); }
     // 近い順を基本に、表や相談だけの店と、カフェやお菓子の店は少しうしろへ。同じ案内のページを使うチェーンは、いちばん近い店だけにする
     const score = (x) => x.d + fit(x.s).tier * 4 + (GUIDE[x.s.g].k === "c" ? 6 : 0), once = new Set();
     const told = got.info.filter((x) => x.d <= far).sort((a, b) => a.d - b.d).filter((x) => !x.s.u || !once.has(x.s.u) && once.add(x.s.u)).sort((a, b) => score(a) - score(b));
@@ -697,6 +700,7 @@
     out.push(el("div", { className: "seg kinds4", role: "group", "aria-label": "お店の見つけ方" }, KINDS.map(([k, t, s]) =>
       button({ "aria-pressed": String(kind === k), on: { click: () => pickKind(k) } }, s ? sign(s) : null, t))));
     if (hint) out.push(legend());
+    if (genre === "k") out.push(el("p", { className: "note lead1" }, "使っていないおこさまの食事があるチェーンと、お子様メニューのあるお店です。"));
 
     const head = (s, t, note) => [el("h2", { className: "sec" }, sign(s), t), note ? el("p", { className: "note" }, note) : null];
     const fold = (t, make) => {                 // 押すと中身が出る行
@@ -712,7 +716,7 @@
     const TELL = "お店のサイトなどに、アレルギーやグルテンフリーのことが書かれているお店です。";
     const MAYBE = "料理の種類や、サイトのメニューから見て、頼めるものがありそうなお店です。原材料は調べていないので、必ずお店で聞いてください。";
     if (all || kind === "chain") {
-      out.push(...(all ? head("ok", "公式の表で確認できたお店") : [el("p", { className: "note lead1" }, SURE)]));
+      out.push(...(all ? head("ok", "公式の表で確認できたお店") : [genre === "k" ? null : el("p", { className: "note lead1" }, SURE)]));
       if (!yes.length) out.push(el("p", { className: "wait" }, near.length ? "20km以内に、合う食事が見つかったチェーンはありませんでした。" : "20km以内に、対応しているチェーンのお店が見つかりません。"));
       const show = all ? yes.slice(0, 6) : yes;
       out.push(cards(show), all ? rest("chain", yes.length - show.length, "チェーン") : null);
@@ -757,9 +761,14 @@
     [/お子(?:様|さま)|きっず|子ども|子供|こども/g, "おこさま"], [/らぁめん/g, "らーめん"], [/蕎麦/g, "そば"], [/ぎゅうどん|牛めし/g, "牛丼"], [/おやこどん/g, "親子丼"], [/かつどん/g, "かつ丼"], [/てんどん/g, "天丼"]];
   const fold = (s) => s.normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s/g, "");
   const both = (s) => { const a = fold(s); return [a, SAME.reduce((x, [k, v]) => x.replace(k, v), a)]; };
-  const has = (r, w) => { const f = r.f || (r.f = both(r.n)); return f[0].includes(w[0]) || f[1].includes(w[1]); };
+  // 品名ではなく、「誕生日ケーキ」「おやつ」のように目的で探したとき。[入力の型, 区分, 品名の型]
+  const THEME = [[/^(誕生日?|たんじょうび|ばーすで[ーい]|くりすます|お祝い|おいわい|記念日|ほーる|でこれーしょん)の?(けーき)?$/, "w", /デコレーション|ホール|アイス(クリーム)?ケーキ|バースデー|誕生日|クリスマス/],
+    [/^(お?やつ|お?菓子|おかし|すいーつ|甘い(もの|物)|でざーと)$/, "w"], [/^(飲み?(もの|物)|のみもの|どりんく)$/, "d"], [/^(離乳食|りにゅうしょく|べびーふーど|赤ちゃん|あかちゃん)$/, "k", /離乳|ベビー|雑炊/]];
+  const suits = (r, t) => r.g === t[1] && (!t[2] || t[2].test(r.n));
+  const has = (r, w) => { if (w.theme && suits(r, w.theme)) return true; const f = r.f || (r.f = both(r.n)); return f[0].includes(w[0]) || f[1].includes(w[1]); };
   // ローマ字入力の途中は、最後の子音を外して探す。空なら null
-  const need = (v, typing) => { const w = both(typing ? v.replace(/([ぁ-んァ-ン一-龠])[a-zａ-ｚ]+$/i, "$1") : v); return w[0] ? w : null; };
+  const need = (v, typing) => { const w = both(typing ? v.replace(/([ぁ-んァ-ン一-龠])[a-zａ-ｚ]+$/i, "$1") : v); w.theme = THEME.find((t) => t[0].test(w[0])); return w[0] ? w : null; };
+  const WISH = ["誕生日ケーキ", "おやつ", "アイス", "カレー", "ハンバーグ", "ポテト"];                  // 探す画面に出しておく言葉
   let homeAt = "half", target = null;
   // 行き先（駅・市区町村・商業施設など）。探し始めたときに一度だけ読む
   let PL = null, plWait = null;
@@ -842,7 +851,10 @@
       const went = (saved.went || []).map(([t, lat, lon]) => [t, lat, lon]), names = new Set(went.map((x) => x[0]));
       const chips = [...went, ...(APP.geo ? FAR : PLACES).filter((x) => !names.has(x[0]))].slice(0, 8);
       const near = D.chains.filter((c) => { const a = nearest(c); return a && a[0] <= 30; }), far = D.chains.filter((c) => !near.includes(c));
-      return box.replaceChildren(el("p", { className: "note", style: "padding:14px 0 8px" }, "駅や町の名前を入れると、ほかの場所のお店も探せます。「うどん」など、料理の名前でもかまいません。"),
+      const ask = (t) => { $("#q").value = t; $("#q").blur(); drawFound(); };
+      return box.replaceChildren(el("h2", { className: "sec first" }, "食べものから"),
+        el("div", { className: "chips go2" }, WISH.map((t) => button({ className: "chip", on: { click: () => ask(t) } }, t))),
+        el("h2", { className: "sec" }, "場所から"),
         el("div", { className: "chips go2" }, chips.map(([t, lat, lon]) => button({ className: "chip", on: { click: () => goTo({ lat, lon, label: t }) } }, t))),
         ...(near.length ? [el("h2", { className: "sec" }, "近くにあるチェーン"), shelf(near)] : []), ...(far.length ? [el("h2", { className: "sec" }, "ほかの地域のチェーン"), shelf(far)] : []));
     }
@@ -859,7 +871,7 @@
     const own = spotsNear(origin).filter((x) => fit(x.s) && (named(x) || kindly(x))).sort((a, b) => named(b) - named(a) || a.d - b.d).slice(0, 6);
     const far = (h) => (h.at && h.at[0] <= 50 ? h.at[0] : 999);
     hits.sort((a, b) => (b.byName ? 1 : 0) - (a.byName ? 1 : 0) || (a.menu.length ? a.menu[0].j : 3) - (b.menu.length ? b.menu[0].j : 3) || far(a) - far(b));
-    const addr = el("div", {}), v1 = v.trim(), out = [], spots = placeHits(w, hits.length > 0);
+    const addr = el("div", {}), v1 = v.trim(), out = [], spots = w.theme ? [] : placeHits(w, hits.length > 0);
     if (spots.length) out.push(el("h2", { className: "sec first" }, "場所"), ...spots.map((x) => placeRow(x.name, x.sub, x.lat, x.lon)));
     if (!typing && v1.length > 2 && !hits.length && (!spots.length || /\d/.test(v1))) { addr.append(button({ className: "plain under", on: { click: () => askAddress(v1, addr) } }, `「${v1}」を住所として探す`)); out.push(addr); }
     if (own.length) out.push(el("h2", { className: `sec${out.length ? "" : " first"}` }, "近くのお店"), spotCards(own));
@@ -926,7 +938,7 @@
     let cat = first("k", 0) || first("m", 0) || (c.genre === "c" && first("w", 0)) || first("k", 1) || first("m", 1) || most(0) || most(1) || cats[0], word = query || "", asking = !!query;
     const open = new Set(["c"]);                 // 「使っている」を開いてある分類。ソースは最初から見せる
     if (d == null && s) d = km(origin, s);
-    const sign = BOARD[c.id] || c.name, place = onMap(s ? `${sign} ${s.branch} ${PREF[s.p - 1]}` : sign);
+    const sign = BOARD[c.id] || c.name.replace(/[（(].*?[）)]/g, ""), place = onMap(s ? `${sign} ${s.branch} ${PREF[s.p - 1]}` : sign);
 
     const menu = el("div", { className: "menu" }), bar = el("div", { className: "cats" });
     const scroll = el("div", { className: "scroll" });

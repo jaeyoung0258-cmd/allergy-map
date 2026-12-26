@@ -22,7 +22,7 @@ import wide_sources
 from common import CANON
 
 SOURCES = {**sources.ALL, **more_sources.ALL, **extra_sources.ALL, **wide_sources.ALL, **shop_sources.ALL}
-EVERY = {"chateraise": 7, "chikuya": 7, "sanmarco": 7, "cozy": 7, "fujiya": 7, "maisen": 7}      # 商品ごとにページがあるサイトは、相手に負担をかけないように、読む間をあける（日）。毎朝の更新では1日に1チェーンまで
+EVERY = {"flo": 7, "chateraise": 7, "chikuya": 7, "sanmarco": 7, "cozy": 7, "fujiya": 7, "maisen": 7}      # 商品ごとにページがあるサイトは、相手に負担をかけないように、読む間をあける（日）。毎朝の更新では1日に1チェーンまで
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "data", "menus.json")
 JST = datetime.timezone(datetime.timedelta(hours=9))
 

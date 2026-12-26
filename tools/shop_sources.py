@@ -258,6 +258,54 @@ def cozy(tmp):
     return t
 
 
+def flo(tmp):
+    """FLO PRESTIGE PARIS。商品ごとのページの「特定原材料及びそれに準ずるもの」。静岡県の2店はケーキとデリカの店なので、カフェとジェラートの商品は読まない。
+    120ページほどあるので、update.py では週に1回だけ読む。"""
+    top, t, items = "https://www.flojapon.co.jp", Table(), {}
+    for c, name in {"patisserie": "ケーキ", "tarte": "タルト", "yakigashi": "焼菓子", "canneles": "カヌレ", "deli": "デリカ", "olive": "デリカ", "salad": "サラダ", "decoration": "飾り"}.items():
+        u, n = f"{top}/products/search/{c}", 1
+        while u and n < 9:
+            s = page(u)
+            for x in s.select(".search-result-cell"):
+                if a := x.select_one('a[href*="/item_"]'):
+                    items.setdefault(a["href"], (name, flat(x)))
+            n += 1
+            u = next((urllib.parse.urljoin(top, a["href"]) for a in s.select(".ible-pager a") if a.get_text(strip=True) == str(n)), None)
+            time.sleep(.5)
+    for h, (cat, text) in items.items():
+        s = page(top + h)
+        time.sleep(.5)
+        th, box = s.find("th", string=re.compile("名称")), s.select_one(".raw_materials")
+        if not th or not box or "完売" in text:
+            continue
+        ls = [flat(x) for x in box.select("li")]                # 「※はちみつを使用している製品があります」のような注意書きは外す
+        ls = [x for x in (re.sub(r"※.*", "", x).strip() for x in ls) if x]
+        assert ls and "特定原材料" in box.find_previous("h2").get_text(), h
+        m = re.search(r"取扱店舗\s*(\S+)", flat(s))
+        cat += "".join(f"｜{k}" for k in ("季節限定", "限定店舗") if k in text) + f"｜{m.group(1) if m else ''}"
+        t.add(ALL_M, name=flat(th.find_next("td")), cat=cat, marks={a: "●" for x in ls for a in listed(x)})
+    return t
+
+
+def caneat(cid):
+    """アレルギー表示のサービス「CAN EAT」で公開している表。公開ページが読みこむものと同じデータを使う。「要確認」の品は、全部の品目を不明にする。"""
+    def f(tmp):
+        api, t = f"https://api.allergy-management.caneat.jp/v1/public/customers/{cid}", Table()
+        cats = {c["id"]: c["name"] for c in json.loads(get(api + "/menu-categories"))["data"]}
+        d, day = json.loads(get(api + "/menus")), ""
+        assert d["paging"]["total"] == len(d["data"]) > 20, d["paging"]
+        for m in sorted(d["data"], key=lambda m: min((o["order"] for o in m["ordersByCategory"]), default=0)):
+            cat = "・".join(cats[i] for i in m["publishedCategoryIds"] if i in cats)
+            if not cat:
+                continue
+            marks = {a["name"]: "●" for a in m["allergens"]}
+            t.add(ALL_M, name=m["name"], cat=cat, marks=marks if m["status"] == "CONFIRMED" else {**{a: "不明" for a in ALL_M}, **marks})
+            day = max(day, m["updatedAt"][:10])
+        t.updated = day
+        return t
+    return f
+
+
 def matrix(s):
     """見出しの行と記号の行が組になった表（不二家）→ {品目: 記号}"""
     out = {}
@@ -504,5 +552,5 @@ ALL = {
     **{c: sheet(c, ("https://kazokutei.co.jp/pages/allergen-kzt", p), 0, n=8) for c, p in {"sampoan": r"files/\d{4}\.\d+\.\d+\.pdf", "kazokuan": r"allergen-kzt-surugawan\w*\.pdf", "kaisenkazoku": r"allergen-kzt-kaisendon\w*\.pdf"}.items()},
     "kamafuku": kamafuku, "lapoppo": lapoppo, "sanmarco": sanmarco, "cozy": cozy, "fujiya": fujiya, "jiichiro": jiichiro, "sekishuan": sekishuan, "quilfaitbon": quilfaitbon, "yonehachi": yonehachi, "maisen": maisen, "crie": crie, "tagonotsuki": tagonotsuki, "shunkado": kept("shunkado"),
     "becks": sheet("becks", ("https://foods.jr-cross.co.jp/topics/archives/post_5.html", r"\.pdf"), 0, n=20, sec=r"◆"),
-    "kamatora": sheet("kamatora", "https://www.kamatora.jp/support/menu/0205.pdf", 1, 0), "pal2": pal2, "cafea": cafea, "steppin": steppin,
+    "kamatora": sheet("kamatora", "https://www.kamatora.jp/support/menu/0205.pdf", 1, 0), "pal2": pal2, "cafea": cafea, "steppin": steppin, "flo": flo, "gourmetyatai": caneat("0r2V0dXRUlVPBUfKp4hq"),
 }
