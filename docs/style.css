@@ -7,7 +7,8 @@
   --ok: #17753f; --ok-fill: #1f9150;                            /* 使っていない */
   --care: #ffce3d; --care-on: #4a3300; --care-bg: #fff4d2; --care-ink: #6e4c00;      /* 注意 */
   --ng: #c5351f; --ng-fill: #e0452d; --ng-bg: #ffeee9;          /* 使っている・除く */
-  --faint-rim: #cdd2c6;                                         /* 推測・なし・区切り */
+  --faint-rim: #cdd2c6;                                         /* なし・区切り */
+  --guess: #7b8272;                                             /* 推測（点線） */
   --me: #0a74ff; --halo: #fff; --ground: #fffffe;
   --lift: 0 1px 3px rgba(52, 60, 44, .14), 0 5px 16px rgba(52, 60, 44, .13);
   --body: "Maru", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif;       /* 書体は fonts/maru.css */
@@ -41,16 +42,26 @@ svg { display: block; }
 .m1 { color: var(--care-ink); }
 .m2 { color: var(--ng); }
 
-/* ---- お店の絵。白いお皿に料理をのせ、縁の色と右下の印で、どこまで分かっているかを表す。
-        緑と✓＝使っていない食事がある　黄と!＝注意つきの食事だけ　細い緑とi＝お店の案内がある　灰と?＝推測・分からない　灰と–＝なし ---- */
+/* ---- お店の絵。白いお皿に料理をのせ、縁の線と右下の印で、どこまで分かっているかを表す。
+        太い緑と✓＝使っていない食事がある　黄と!＝注意つきの食事だけ　細い緑とi＝お店の案内がある　灰の点線とうすい絵と?＝推測　縁なし＝情報なし　灰と–＝なし ---- */
 .disc { --rim: var(--ok-fill); --line: 3.5px; position: relative; display: grid; place-items: center; flex: none; border-radius: 50%; background: #fff; border: var(--line) solid var(--rim); }
 .disc.care { --rim: #f5b91f; }
 .disc.info { --rim: #63b887; --line: 2.5px; }
-.disc.weak, .disc.guess, .disc.none, .disc.ask { --rim: var(--faint-rim); --line: 2px; }
+.disc.weak, .disc.none { --rim: var(--faint-rim); --line: 2px; }
+.disc.guess { --rim: var(--guess); --line: 2px; border-style: dashed; }
+.disc.ask { border: 0; background: var(--wash); }
 .disc > svg:first-child { width: 72%; height: 72%; }
 .sg { flex: none; width: 20px; height: 20px; }
 .sg.info { color: var(--ok); }
 .sg.weak, .sg.guess, .sg.none { color: var(--sub); }
+
+/* どこまで分かっているかの札。確認ずみ＝塗りつぶし　案内あり＝実線　推測＝点線 */
+.seal { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 2px 8px 2px 5px; border-radius: 8px; border: 1.5px solid transparent; font: 700 .8rem/1.35 var(--body); white-space: nowrap; vertical-align: middle; }
+.seal .sg { width: 15px; height: 15px; }
+.seal.ok { background: var(--pick); color: var(--pick-ink); }
+.seal.info, .seal.weak { border-color: #63b887; color: var(--ok); }
+.seal.guess { border: 1.5px dashed var(--guess); color: var(--sub); }
+.seal.ask { padding-left: 8px; background: var(--wash); color: var(--sub); }
 .halo { display: none; fill: #fff; stroke: #fff; stroke-width: 4.5; stroke-linejoin: round; }
 .disc .sg { position: absolute; right: -9%; bottom: -7%; width: 40%; height: 40%; overflow: visible; }
 .disc .sg .halo { display: inline; }
@@ -72,6 +83,11 @@ svg { display: block; }
 .round.on svg { fill: currentColor; }
 .round.busy svg { animation: seek 1s ease-in-out infinite alternate; }
 @keyframes seek { to { opacity: .25; } }
+/* 地図を広げたときに出す、印の見本 */
+.keys { position: absolute; left: 12px; bottom: 32px; display: flex; align-items: center; gap: 11px; min-height: 38px; padding: 0 14px 0 11px; border-radius: 19px; background: var(--paper); box-shadow: var(--lift); font-size: min(.82rem, 3.7vw); font-weight: 700; white-space: nowrap; visibility: hidden; opacity: 0; transition: opacity .2s, visibility .2s; }
+.keys span { display: inline-flex; align-items: center; gap: 4px; }
+.keys .sg { width: 18px; height: 18px; }
+.ctl.low .keys { visibility: visible; opacity: 1; pointer-events: auto; }
 .credit { position: absolute; left: 8px; bottom: 6px; padding: 1px 6px; border-radius: 6px; font-size: 10.5px; line-height: 1.5; color: var(--sub); background: color-mix(in srgb, var(--paper) 78%, transparent); pointer-events: auto; max-width: calc(100% - 84px); }
 .credit a { color: inherit; }
 
@@ -96,25 +112,30 @@ svg { display: block; }
 .pin.ask::after { inset: -9px; }
 .pin .disc { width: 44px; height: 44px; box-shadow: 0 0 0 2px var(--halo), 0 2px 7px 1px rgba(52, 60, 44, .36); }
 .pin.care .disc { width: 42px; height: 42px; }
-.pin.info .disc { width: 32px; height: 32px; }
+.pin.info .disc { width: 34px; height: 34px; }
 .pin.weak .disc { width: 28px; height: 28px; }
-.pin.guess .disc { width: 26px; height: 26px; --line: 1.5px; box-shadow: 0 0 0 1.5px var(--halo), 0 1px 4px rgba(52, 60, 44, .22); }
+.pin.guess .disc { width: 26px; height: 26px; --line: 1.75px; box-shadow: 0 0 0 1.5px var(--halo); }
+.pin.guess .disc .sg { right: -17%; bottom: -14%; width: 52%; height: 52%; }
+.pin.guess.solo .disc { width: 34px; height: 34px; --line: 2px; }
+.pin.guess.solo .disc .sg { right: -12%; bottom: -9%; width: 44%; height: 44%; }
 .pin.none .disc { width: 34px; height: 34px; }
-.pin.ask .disc { width: 22px; height: 22px; --line: 1.5px; box-shadow: 0 0 0 1.5px var(--halo), 0 1px 3px rgba(52, 60, 44, .16); }
-.pin.ask .disc > svg { opacity: .72; }
+.pin.ask .disc { width: 20px; height: 20px; background: rgba(255, 255, 255, .9); box-shadow: none; }
+.pin.ask .disc > svg { width: 86%; height: 86%; opacity: .8; }
 .pin.mini .disc { width: 26px; height: 26px; --line: 2.5px; }
 .pin b {
   position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 1px; font-size: 12.5px; font-weight: 700; line-height: 1.3; white-space: nowrap; color: var(--ink);
   text-shadow: 1.5px 0 1px var(--halo), -1.5px 0 1px var(--halo), 0 1.5px 1px var(--halo), 0 -1.5px 1px var(--halo), 1px 1px 1px var(--halo), -1px -1px 1px var(--halo), 0 0 4px var(--halo), 0 0 5px var(--halo);
 }
 .pin.info b, .pin.weak b, .pin.guess b, .pin.ask b { font-size: 11.5px; font-weight: 600; }
+.pin.guess b, .pin.ask b { color: #555a4d; font-weight: 500; }
+.pin.guess.solo b { color: var(--ink); font-weight: 600; }
 .pin.to-r b { top: 50%; left: 100%; transform: translateY(-50%); margin: -4px 0 0 5px; }
 .pin.to-l b { top: 50%; left: auto; right: 100%; transform: translateY(-50%); margin: -4px 5px 0 0; }
 .pin.to-t b { top: auto; bottom: 100%; margin: 0 0 1px; }
 .pin.bare b { display: none; }
 .pin.on .disc { width: 58px; height: 58px; --line: 4.5px; box-shadow: 0 0 0 3px #fff, 0 3px 14px 5px rgba(52, 60, 44, .35); }
 .pin.on .disc > svg { opacity: 1; }
-.pin.on b { display: block; font-size: 14px; font-weight: 700; }
+.pin.on b { display: block; font-size: 14px; font-weight: 700; color: var(--ink); }
 .me { width: 20px; height: 20px; border-radius: 50%; background: var(--me); border: 3px solid #fff; box-shadow: 0 0 0 7px color-mix(in srgb, var(--me) 22%, transparent), 0 1px 4px rgba(0, 0, 0, .35); }
 
 /* ---- 上げ下げするシート ---- */
@@ -174,8 +195,18 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .morebtn { display: flex; align-items: center; justify-content: center; gap: .6em; width: 100%; min-height: 48px; margin: 8px 0 4px; border-radius: 24px; background: var(--wash); font-weight: 700; font-size: .94rem; }
 .morebtn small { font-weight: 500; font-size: .86em; color: var(--sub); }
 .morebtn:active { background: var(--press); }
-.sec + .note { margin-bottom: 4px; }
-.kinds4 + .sec, .msg + .sec { margin-top: 12px; }
+/* 見出しの帯。確認ずみ＝塗りつぶし　案内あり＝実線　推測＝点線。送っているあいだ、上に残る */
+.part { margin-top: 20px; }
+.kinds4 + .part, .msg + .part { margin-top: 4px; }
+.band { position: sticky; top: 0; z-index: 3; margin: 0 -16px; padding: 7px 16px 6px; background: var(--paper); }
+.band > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 42px; padding: 5px 14px 5px 11px; border-radius: 13px; border: 1.75px solid transparent; font: 900 1.08rem/1.3 var(--display); }
+.band small { font: 600 .84rem/1.3 var(--body); margin-left: 2px; }
+.band .sg { width: 22px; height: 22px; }
+.band.ok > span { background: var(--pick); color: var(--pick-ink); }
+.band.info > span { border-color: #63b887; color: var(--pick-ink); }
+.band.guess > span { border: 1.75px dashed var(--guess); color: var(--sub); }
+.part > .note { padding: 3px 0 4px; }
+.sec small { font: 500 .86rem/1.4 var(--body); color: var(--sub); }
 .lead1 { padding: 2px 0 6px; }
 
 .cards li { position: relative; }
@@ -194,6 +225,9 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .card .dish.tags em { margin: 0; }
 .card .dish .say { background: var(--wash); color: var(--ink); font-weight: 600; }
 .card .dish.yet { color: var(--sub); }
+.card .dish .seal { margin-right: 8px; border-radius: 7px; padding: 0 7px; font-size: .8rem; background: none; color: var(--sub); }
+.card .dish .seal .sg { display: none; }                        /* 印はお皿に付いているので、行の中の札は文字だけ */
+.card .dish .seal.ask { background: var(--wash); }
 .card .etc { grid-column: 2 / -1; font-size: .85rem; line-height: 1.5; color: var(--sub); display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 1px; }
 .care-t { color: var(--care-ink); }
 .care-t .mk { margin-right: .25em; }
@@ -237,7 +271,8 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .tip .x svg { background: none; padding: 10px; }
 .tip .from button { background: var(--fill); color: var(--on); }
 .key { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(49px + 5.5rem), 1fr)); gap: 11px 12px; margin-top: 10px; }      /* 文字が大きいときは1列になる */
-.key > span { display: flex; align-items: center; gap: 11px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+.key > span { display: flex; align-items: center; gap: 11px; font-size: .84rem; line-height: 1.4; }
+.key b { display: block; font-size: .94rem; font-weight: 700; }
 .key .disc { width: 38px; height: 38px; --line: 3px; }
 .key .guess, .key .info { --line: 2px; }
 .key + .note { margin-top: 11px; }
@@ -260,18 +295,19 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .hit .more { display: block; margin-top: 4px; font-size: .86rem; color: var(--sub); font-weight: 600; }
 
 /* ---- お店のメニュー ---- */
-.who { display: grid; grid-template-columns: 62px minmax(0, 1fr) 44px; gap: 14px; align-items: center; padding: 0 12px 12px 16px; }
-.who > .disc { width: 62px; height: 62px; --line: 4px; }
+.who { display: grid; grid-template-columns: 62px minmax(0, 1fr) 44px; gap: 0 14px; align-items: center; padding: 0 12px 12px 16px; }
+.who > .disc { width: 62px; height: 62px; --line: 4px; grid-row: 1 / span 2; }
 .who > .info { --line: 3px; }
-.who > .guess, .who > .weak, .who > .none, .who > .ask { --line: 2.5px; }
+.who > .guess, .who > .weak, .who > .none { --line: 2.5px; }
 .who h1 { font: 900 1.46rem/1.25 var(--display); }
 .who h1 span { display: inline-block; text-wrap: balance; }
 .who h1.slim { font-size: 1.2rem; }
 .who p { font-size: .88rem; line-height: 1.5; color: var(--sub); }
 .who p span { display: inline-block; margin-right: .9em; }
-.who .stand { margin-top: 2px; font-weight: 700; }
-.who .stand.ok { color: var(--ok); }
-.who .stand.care, .who .stand.guess { color: var(--care-ink); }
+.who .stand { grid-column: 2 / -1; margin-top: 5px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
+.who .stand span { margin: 0; }
+.who .stand.ok, .who .stand.info { color: var(--ok); }
+.who .stand.care, .who .stand.none { color: var(--care-ink); }
 .spot { position: relative; font-size: .88rem; line-height: 1.5; color: var(--sub); text-align: left; }
 .spot span { display: inline-block; margin-right: .9em; }
 .spot span:last-child { margin-right: 0; }
@@ -337,16 +373,15 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 /* チェーン以外のお店 */
 .box { padding: 14px 16px 15px; margin: 0 0 12px; border-radius: 16px; background: var(--wash); font-size: .96rem; line-height: 1.6; }
 .box h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 0 9px; font: 900 1.08rem/1.5 var(--display); }
-.box h2 i { font: 700 .74rem/1 var(--body); padding: 5px 9px; border-radius: 9px; background: var(--care); color: var(--care-on); }
 .box h3 { margin: 12px 0 2px; font-size: .9rem; font-weight: 700; }
 .box p + p { margin-top: 6px; }
 .box .note { margin-top: 9px; color: inherit; opacity: .82; }
 .box.yes { background: var(--pick); }
-.box.maybe { background: var(--care-bg); }
+.box.maybe { background: none; border: 1.75px dashed var(--guess); padding: 13px 15px 14px; }
 .box .big { margin-top: 4px; font-size: 1.06rem; font-weight: 700; }
 .box dl { margin: 0; }
 .box dt { float: left; clear: left; min-width: 4.6em; padding: 5px .8em 0 0; font-weight: 700; }
-.box dd { margin: 0; padding: 5px 0; overflow: hidden; border-bottom: 1px solid rgba(110, 76, 0, .13); }
+.box dd { margin: 0; padding: 5px 0; overflow: hidden; border-bottom: 1px solid var(--line); }
 .box dd:last-child { border: 0; }
 .told li { padding: 6px 0; }
 .told li + li { border-top: 1px solid rgba(17, 96, 58, .15); }
@@ -416,7 +451,8 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .legend .mk { width: 26px; height: 26px; margin: 1px auto 0; }
 .legend .disc { width: 40px; height: 40px; margin-top: 2px; --line: 3px; }
 .legend .info { --line: 2.5px; }
-.legend .guess, .legend .weak, .legend .none, .legend .ask { --line: 2px; }
+.legend .guess, .legend .weak, .legend .none { --line: 2px; }
+.legend b { display: block; }
 .drop summary { min-height: 56px; padding: 6px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 14px; background: var(--wash); font-weight: 600; font-size: .94rem; cursor: pointer; list-style: none; }
 .drop + .drop { margin-top: 10px; }
 .drop summary::-webkit-details-marker { display: none; }
