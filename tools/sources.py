@@ -14,7 +14,7 @@ import urllib.parse
 import pdfplumber
 from bs4 import BeautifulSoup
 
-from common import (CANON, IGNORED, Table, allergen, clean_name, covered, find_date, get, grid, header_map, is_header, marks_of,
+from common import (CANON, fill, IGNORED, Table, allergen, clean_name, covered, find_date, get, grid, header_map, is_header, marks_of,
                     nfkc, pdf_text, session, squash, sym)
 
 
@@ -219,12 +219,15 @@ def kurasushi(tmp):
                 top = tb.bbox[1]
                 head = [w["text"] for w in words if top - 60 < w["bottom"] <= top + 2 and not re.search("現在|印|※", w["text"])]
                 cat, cur = clean_name(head[-1]) if head else "", None
+                rows, head = [], None
                 for r in tb.extract():
                     m = header_map(r)
                     if is_header(m):
-                        cur = m
+                        cur, head = m, r
                     elif cur and r[0]:
-                        t.add(cur, name=clean_name(r[0]), cat=cat, marks=marks_of(cur, r))
+                        rows.append((head, cur, r))
+                for _, cur, r in fill(rows):
+                    t.add(cur, name=clean_name(r[0]), cat=cat, marks=marks_of(cur, r))
     return t
 
 

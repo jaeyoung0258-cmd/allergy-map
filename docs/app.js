@@ -19,6 +19,7 @@
   const WHY = {
     L: "製造ラインを共有", O: "揚げ油を共用", o: "揚げ油を共用しているかも", T: "調理器具を共用", S: "工場や店内で触れる可能性",
     F: "揚げ油の原料", Q: "原料に混ざっている可能性", N: "そばと同じ湯・器具", G: "種類のわからない魚介を使用", D: "公式の表の印が食いちがっている",
+    Y: "公式の表が古い", V: "名前に「ナッツ」とある（種類は書かれていない）",
   };
   const SAY = ["使っていない", "注意", "使っている"];
   // 印の形。1品ずつの印と、お店の絵の右下に付く印で、同じものを使う
@@ -56,6 +57,7 @@
     n.append(...kids.flat().filter((x) => x != null && x !== false));
     return n;
   };
+  const words = (n) => n.split(/[ \u3000]+/).flatMap((w, i) => [i ? " " : "", el("span", {}, w)]);      // 店の名前は空白のところで折り返す
   const draw = (inner, box, attrs = 'aria-hidden="true"') => {      // このファイルに書いた図だけを渡す
     const t = document.createElement("template");
     t.innerHTML = `<svg viewBox="0 0 ${box} ${box}" ${attrs}>${inner}</svg>`;
@@ -986,7 +988,7 @@
       el("p", { className: "date" }, `${when ? `公式の表は${when}更新。` : ""}このアプリには${md(c.fetched)}に取り込みました。原材料は予告なく変わることがあります。注文の前に、公式の表とお店で確認してください。`));
     shop.node.replaceChildren(
       el("div", { className: "grab" }, button({ className: "handle", "aria-label": "メニューを広げる" }),
-        el("div", { className: "who" }, disc(face(c), n.tone, "big"), el("div", {}, el("h1", { id: "shopName", tabIndex: -1 }, c.name), spot, el("p", { className: `stand ${n.tone}` }, n.say)),
+        el("div", { className: "who" }, disc(face(c), n.tone, "big"), el("div", {}, el("h1", { id: "shopName", tabIndex: -1 }, ...words(c.name)), spot, el("p", { className: `stand ${n.tone}` }, n.say)),
           button({ className: "x", "aria-label": "閉じる", on: { click: back } }, icon("close")))),
       scroll);
     drawBar();
@@ -1034,7 +1036,7 @@
     body.push(el("section", { className: "box" }, el("h2", {}, "お店で聞くとき", copied), said));
     shop.node.replaceChildren(
       el("div", { className: "grab" }, button({ className: "handle", "aria-label": "くわしく見る" }),
-        el("div", { className: "who" }, bit(s, v, "big"), el("div", {}, el("h1", { id: "shopName", tabIndex: -1 }, s.name),
+        el("div", { className: "who" }, bit(s, v, "big"), el("div", {}, el("h1", { id: "shopName", tabIndex: -1 }, ...words(s.name)),
           el("p", {}, el("span", {}, g.t), el("span", {}, `${origin.label === "この範囲" ? "地図の中心" : origin.label}から${kmText(d)}`))),
           button({ className: "x", "aria-label": "閉じる", on: { click: back } }, icon("close")))),
       el("div", { className: "scroll" },
@@ -1096,6 +1098,8 @@
 
   function openAbout() {
     const li = (sign, t) => el("li", {}, sign, el("span", {}, t));
+    const away = new Set(S.filter((s) => s.p !== 22).map((s) => s.c)), local = D.chains.filter((c) => !away.has(c));
+    const dates = (t, l) => el("details", { className: "drop" }, el("summary", {}, t), el("ul", { className: "src" }, l.map((c) => el("li", {}, el("a", { href: c.url, target: "_blank", rel: "noopener" }, c.name), el("span", {}, md(c.updated) || `取り込み ${md(c.fetched)}`)))));
     $("#about").replaceChildren(el("div", { className: "scroll" },
       el("div", { className: "pbar" }, button({ className: "plain", on: { click: back } }, "もどる")),
       el("div", { className: "brand" }, brand()),
@@ -1121,9 +1125,10 @@
       el("p", { className: "note", style: "margin-top:8px" }, "同じ油で揚げる料理に小麦や卵が入っているときは、フライドポテトなども「注意」にしています。しゃぶしゃぶなどの肉や野菜も、選んだものがどのだしにも入っているときは「注意」です。"),
       el("p", { className: "note", style: "margin-top:8px" }, `チェーン以外のお店のサイトは${md(SP.date)}に読み取りました。サイトのないお店や、画像だけで案内しているお店は、見つけられていないことがあります。静岡県は、メニューのページまで読んで、ほかの県よりくわしく調べています。`),
       el("h2", {}, "公式の表の更新日"),
-      el("ul", { className: "src" }, D.chains.map((c) => el("li", {}, el("a", { href: c.url, target: "_blank", rel: "noopener" }, c.name), el("span", {}, md(c.updated) || `取り込み ${md(c.fetched)}`)))),
-      el("p", { className: "note", style: "margin-top:16px" }, "地域限定の品は、その地域のお店にだけ出しています。お弁当やおにぎりのお店のほかは、持ち帰り専用の商品を載せていないことがあります。"),
-      el("p", { className: "note", style: "margin-top:8px" }, "サーティワン、いきなりステーキ、あさくま、安楽亭、赤から、八剣伝、すみれ、徳兵衛、四六時中、肉と米は、静岡県のお店だけを確かめました。ほかの県のお店は「案内あり」に出ることがあります。"),
+      dates(`全国のお店（${D.chains.length - local.length}チェーン）`, D.chains.filter((c) => !local.includes(c))),
+      dates(`静岡県のお店だけ（${local.length}チェーン）`, local),
+      el("p", { className: "note", style: "margin-top:16px" }, "「静岡県のお店だけ」のチェーンは、ほかの県では「案内あり」に出ることがあります。"),
+      el("p", { className: "note", style: "margin-top:8px" }, "地域限定の品は、その地域のお店にだけ出しています。お弁当やおにぎりのお店のほかは、持ち帰り専用の商品を載せていないことがあります。"),
       el("h2", {}, "お店の場所と地図"),
       el("p", { className: "note" }, "新しい店や閉店した店、位置が少しずれている店があります。行く前に、電話かGoogleマップで確認してください。"),
       el("p", { className: "note", style: "margin-top:8px" }, "選んだ品目は、この端末の中だけで使います。地図とお店のデータは、見ている範囲の分だけを読み込みます。住所で探すときは、入れた文字を国土地理院の検索に送ります。"),

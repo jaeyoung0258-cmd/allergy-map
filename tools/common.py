@@ -1,4 +1,5 @@
 """アレルゲン名の正規化と、取得・PDF読み取りの共通処理。"""
+import collections
 import os
 import re
 import time
@@ -99,8 +100,45 @@ def covered(cur):
     return [a for a in CANON if a in cur.values()]
 
 
+class Row(list):
+    """表の1行。bare は、印の欄が全部空のままで、「使っていない」とも書かれていない行（書きもれ）。"""
+    bare = False
+
+    def __getitem__(self, k):
+        v = super().__getitem__(k)
+        if isinstance(k, slice):
+            v = Row(v)
+            v.bare = self.bare
+        return v
+
+
+NONE = {"無", "なし", "無し", "該当なし", "アレルゲンなし"}
+
+
+def fill(out):
+    """[(見出しの行, 列対応, 行)] の空のままの欄を見分ける。「使っていない」を － や × で書いている表なら、空の欄は書きもれなので「空欄」（情報なし）にする。
+    「無」の欄がある表で、「無」にもほかの欄にも印のない行も、書きもれとみなす。"""
+    own = lambda cur, r: [i for i in cur if i < len(r) and r[i] is not None]
+    seen = collections.Counter(nfkc(r[i]).strip() for _, cur, r in out if any(r[i].strip() for i in own(cur, r)) for i in own(cur, r))
+    n = sum(seen.values())
+    sign = n >= 56 and (seen[""] <= n * .03 or seen[""] <= n * .07 and max((v for k, v in seen.items() if k), default=0) >= n * .5)
+    for top, cur, r in out:
+        v, mine = Row(r), own(cur, r)
+        some = any(r[i].strip() for i in mine)
+        none = next((i for i, c in enumerate(top) if squash(c or "") in NONE), None)
+        if sign and some:
+            for i in mine:
+                if not r[i].strip():
+                    v[i] = "空欄"
+        elif mine and not some and (sign or none is not None and not (r[none] or "").strip()):
+            v.bare = True
+        yield top, cur, v
+
+
 def marks_of(cur, row):
     """1行分の記号。セルがつながっていて読めない所は「?結合」にして、使っていない扱い（○）にならないようにする。"""
+    if getattr(row, "bare", False):
+        return {a: "空欄" for a in cur.values()}
     out = {}
     for i, a in cur.items():
         v = "?結合" if i >= len(row) or row[i] is None else sym(row[i])
@@ -115,14 +153,17 @@ def grid(path, pages=None):
         for i, pg in enumerate(pdf.pages, 1):
             if pages and i not in pages:
                 continue
+            out = []
             for t in pg.extract_tables():
-                cur = None
+                cur = top = None
                 for r in t:
                     m = header_map(r)
                     if is_header(m):
-                        cur = m
+                        cur, top = m, r
                     elif cur:
-                        yield i, cur, r
+                        out.append((top, cur, r))
+            for _, cur, r in fill(out):
+                yield i, cur, r
 
 
 def pdf_text(path, first=1, last=1):

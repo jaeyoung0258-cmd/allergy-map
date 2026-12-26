@@ -6,13 +6,13 @@ import time
 
 import pdfplumber
 
-from common import ALIAS, CANON, IGNORED, Table, allergen, clean_name, find_date, get, marks_of, nfkc, pdf_text, session, squash, sym
+from common import Row, fill, ALIAS, CANON, IGNORED, Table, allergen, clean_name, find_date, get, marks_of, nfkc, pdf_text, session, squash, sym
 from sources import _zensho, find_link, soup
 
 ALIAS.update({"乳及び乳製品": "乳", "小⻨": "小麦", "キウィーフルーツ": "キウイフルーツ", "山芋やまいも": "やまいも"})
 # 縦書きで文字の順番が崩れた見出しは、使われている文字の組み合わせで見分ける
 LOOSE = {"".join(sorted(k)): v for k, v in {
-    "落花生ピーナッツ": "落花生", "落花生ピーナツ": "落花生", "カシューナッツ": "カシューナッツ", "マカダミアナッツ": "マカダミアナッツ", "マカデミアナッツ": "マカダミアナッツ",
+    "落花生ピーナッツ": "落花生", "落花生ピーナツ": "落花生", "カシューナッツ": "カシューナッツ", "カシュナッツ": "カシューナッツ", "マカダミアナッツ": "マカダミアナッツ", "マカデミアナッツ": "マカダミアナッツ",
     "キウイフルーツ": "キウイフルーツ", "ピスタチオ": "ピスタチオ", "乳及び乳製品": "乳", "アーモンド": "アーモンド", "オレンジ": "オレンジ", "ゼラチン": "ゼラチン"}.items()}
 
 
@@ -43,20 +43,52 @@ def is_head(m, n=7, twice=False):
     return len(set(v)) >= n and (twice or len(set(v)) == len(v))
 
 
+def shape(t, rows):
+    """表の形（列の数と、左右の端）。"""
+    return max(map(len, rows), default=0), t.bbox[0], t.bbox[2]
+
+
+def alike(a, b):
+    return a[0] == b[0] and abs(a[1] - b[1]) < 3 and abs(a[2] - b[2]) < 3
+
+
+def markish(r, cur):
+    """品目の列に、印らしいもの（3文字まで）だけが入っている行か。題名・「特定原材料」と書かれた行・列の番号の行と見分ける。"""
+    c = [nfkc(r[i] or "").strip() for i in cur if i < len(r) and (r[i] or "").strip()]
+    return bool(c) and all(len(x) <= 3 and not heading(x) for x in c) and sum(x.isdigit() for x in c) * 2 < len(c)
+
+
 def tables(path, n=7, pages=None, twice=False):
-    """罫線つきPDF表を (ページ, 見出しの行, 列対応, 行) で返す。"""
+    """罫線つきPDF表を (ページ, 見出しの行, 列対応, 行) で返す。
+    表が次のページへ続いているときや、続きの表に見出しがないときは、同じ形（列の数と左右の端）の表の見出しを使う。
+    同じページの表を先に探し、なければすぐ前のページのいちばん下の表を使う。"""
     with pdfplumber.open(path) as pdf:
+        last = None
         for i, pg in enumerate(pdf.pages, 1):
             if pages and i not in pages:
                 continue
-            for t in pg.extract_tables():
+            tbs = [(t, t.extract()) for t in pg.find_tables()]
+            known = [(shape(t, rows), m, r) for t, rows in tbs for r in rows if is_head(m := heads(r), n, twice)]
+            out = []
+            for t, rows in tbs:
+                me, hs = shape(t, rows), [k for k, r in enumerate(rows) if is_head(heads(r), n, twice)]
                 cur = top = None
-                for r in t:
+                if not hs:
+                    cur, top = next(((m, r) for s, m, r in known if alike(s, me)), (None, None))
+                if (not hs or hs[0]) and not cur and last and last[0] in (i, i - 1) and alike(last[1], me):
+                    cur, top = last[2:]
+                    if not hs and not any(markish(r, cur) for r in rows):
+                        cur = top = None
+                for k, r in enumerate(rows):
                     m = heads(r)
                     if is_head(m, n, twice):
                         cur, top = m, r
-                    elif cur:
-                        yield i, top, cur, r
+                    elif cur and (not hs or k > hs[0] or markish(r, cur)):       # 見出しより上の行は、前のページの続きの行だけ
+                        out.append((top, cur, r))
+                if cur:
+                    last = i, me, cur, top
+            for top, cur, r in fill(out):
+                yield i, top, cur, r
 
 
 def empty(r):
@@ -245,16 +277,40 @@ def hanamaru(tmp):
     return t
 
 
+def noodle(head, nm):
+    """資さんうどんの「うどん①」「そば」「細めん」の表は、品名が「かけ」「肉」だけなので、麺の名前を足す。"""
+    kind = "そば" if "そば" in head else "細めん" if "細めん" in head else "うどん" if "うどん" in head and not re.search("②|カレー|鍋|焼き", head) else ""
+    if not kind or re.search("うどん|そば|つゆ|丼|カレー|飯|セット|盛り", nm):
+        return nm
+    base, tail = re.fullmatch(r"(.*?)((?:\(.*\))?)", nm).groups()
+    return f"{base}({kind}){tail}" if kind == "細めん" else base + kind + tail
+
+
 def sukesan(tmp):
-    t, cat = Table(), ""
+    """表の上に書かれている題名（うどん①・そば・丼 など）と、表の中の★の行を区分にする。"""
+    t = Table()
     for f in ("GM-Allergen.pdf", "Fair-Allergen.pdf"):
         p = pdf(tmp, f[:-4], "https://www.sukesanudon.com/files/uploads/" + f)
         t.updated = t.updated or find_date(pdf_text(p, 1, 3), r"(\d{4})[年/.](\d{1,2})[月/.](\d{1,2})")
-        for _, _, cur, r in tables(p, 8):
-            if (r[0] or "").strip().startswith("★"):
-                cat = clean_name(r[0]).lstrip("★ ")
-            elif clean_name(r[1]) and clean_name(r[1]) != "商品名":
-                t.add(cur, name=clean_name(r[1]), cat=cat, marks=marks_of(cur, r))
+        with pdfplumber.open(p) as d:
+            for pg in d.pages:
+                y, head, tbs = 0, "", [(tb, tb.extract()) for tb in sorted(pg.find_tables(), key=lambda x: x.bbox[1])]
+                known = [(shape(tb, rows), m) for tb, rows in tbs for r in rows if is_head(m := heads(r), 8)]
+                for tb, rows in tbs:
+                    top = pg.crop((0, y, pg.width, max(y + 1, tb.bbox[1]))).extract_text() or ""
+                    head = next((clean_name(q) for q in reversed(top.split("\n")) if q.strip() and not q.strip().startswith("◆")), head)
+                    own = any(is_head(heads(r), 8) for r in rows)          # カレーの表は品目の見出しが抜けているので、同じページの同じ形の表の見出しを使う
+                    y, sec, cur = tb.bbox[3], "", None if own else next((m for s, m in known if alike(s, shape(tb, rows))), None)
+                    for r in rows:
+                        m = heads(r)
+                        if is_head(m, 8):
+                            cur = m
+                        elif cur and (r[0] or "").strip().startswith("★"):
+                            sec = "★" + clean_name(r[0]).lstrip("★ ")
+                        elif cur and clean_name(r[1]) and clean_name(r[1]) != "商品名":
+                            t.add(cur, name=noodle(head, clean_name(r[1])), cat=head + sec, marks=marks_of(cur, r))
+    if not any(r["cat"].startswith("うどん") for r in t.rows):
+        raise ValueError("表の題名が読めません")
     return t
 
 
@@ -327,7 +383,9 @@ def split_rows(path, n=20):
             continue
         parts = [(c or "").split("\n") for c in r]
         for k in range(len(no)):
-            yield pn, cur, [p[k] if len(p) == len(no) else (p[0] if len(p) == 1 else "\n".join(p)) for p in parts]
+            one = Row([p[k] if len(p) == len(no) else (p[0] if len(p) == 1 else "\n".join(p)) for p in parts])
+            one.bare = r.bare
+            yield pn, cur, one
 
 
 def colowide(cid, page_url, pat):

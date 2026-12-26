@@ -17,9 +17,10 @@ import build
 import extra_sources
 import more_sources
 import sources
+import wide_sources
 from common import CANON
 
-SOURCES = {**sources.ALL, **more_sources.ALL, **extra_sources.ALL}
+SOURCES = {**sources.ALL, **more_sources.ALL, **extra_sources.ALL, **wide_sources.ALL}
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "data", "menus.json")
 JST = datetime.timezone(datetime.timedelta(hours=9))
 
@@ -27,7 +28,7 @@ JST = datetime.timezone(datetime.timedelta(hours=9))
 def problem(old, new, unknown):
     """前回と比べて、読み取りに失敗していそうなら理由を返す。"""
     n = len(new["menus"])
-    if n < 20:
+    if n < (build.more.CHAINS.get(new["id"], {}).get("few") or 20):
         return f"{n}品しか読めていません"
     if old:
         m = len(old["menus"])

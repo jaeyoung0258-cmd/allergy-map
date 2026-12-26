@@ -292,6 +292,18 @@ def shiroku(tmp):
         raise ValueError(f"だしとたれの表示が読めません: {notes}")
     for n, al in notes:
         t.add(ALL28, name=n, cat="別に付くもの", marks={a: "●" for a in listed(al)})
+    return add_side(t, {"4": "お浸し$"})
+
+
+def add_side(t, notes):
+    """「※注4 季節の小鉢は含まれておりません」のように、付いてくる小鉢が料理の印に入っていないときは、小鉢の分の印も足す。notes = {注の番号: 小鉢の名前の型}"""
+    for k, pat in notes.items():
+        side = {a: "●" for r in t.rows if re.search(pat, r["name"]) for a, v in r["marks"].items() if v == "●"}
+        if not side:
+            raise ValueError(f"小鉢の表示が読めません: {pat}")
+        for r in t.rows:
+            if f"※注{k}" in r["name"]:
+                r["marks"] = {**side, **r["marks"]}
     return t
 
 

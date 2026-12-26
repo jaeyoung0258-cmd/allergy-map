@@ -86,6 +86,9 @@
     tako: c("#c67a2c", 7.3, 14.6, 5.4) + c("#c67a2c", 16.7, 14.6, 5.4) + c("#d58a35", 12, 8.7, 5.4) + p("#7a3a1c", "M7.2 7.3c.8-2.4 2.6-3.9 4.8-3.9s4 1.5 4.8 3.9c-.7 1.3-1.9.9-2.5.2-1 1.5-3 1.5-4 .1-.8 1.1-2.5 1-3.1-.3zM2.5 13.2c.7-2.3 2.6-3.9 4.8-3.9 1 0 2 .3 2.8.9.6 1.6-.2 3.2-1.6 2.8-.8 1.3-2.5 1.3-3.3.2-.8 1-2.2 1-2.7 0zM13.9 10.2c.8-.6 1.8-.9 2.8-.9 2.2 0 4.1 1.6 4.8 3.9-.5 1-1.9 1-2.7 0-.8 1.1-2.5 1.1-3.3-.2-1.4.4-2.2-1.2-1.6-2.8z")
       + s("#fff3cf", 1.2, "M9.5 5.5l1.7 1.3 1.3-1.9 1.7 1.5M4.7 11.5l1.5 1.2 1.3-1.7M15 11.3l1.4 1.3 1.4-1.7 1.3 1.2") + s("#5fa845", 1.3, "M11.8 4.3h.1M6.5 10.6h.1M17.3 10.7h.1") + s("#c79a5b", 1.4, "M13.3 6.5L19.5 1.5"),
     taco: p("#74bd57", "M3 15.5c-.8-2 .2-3.5 1.8-3.7-.2-2 1.3-3.5 3-3.3.4-1.9 2.3-2.9 4-2 1.3-1.4 3.5-1.2 4.5.4 1.8-.1 3.1 1.4 2.9 3.2 1.7.5 2.5 2.2 1.8 3.9z") + s("#dc4630", 2.4, "M7.5 9.8h.1M12.6 7.3h.1M17.2 9.8h.1") + p("#7a4022", "M3 16.5c.5-4.5 4-7.7 9-7.7s8.5 3.2 9 7.7z") + p("#f2bf4b", "M1.8 18.5C1.8 13.3 6.3 9.6 12 9.6s10.2 3.7 10.2 8.9c0 .9-.6 1.5-1.5 1.5H3.3c-.9 0-1.5-.6-1.5-1.5z") + s("#d99a2b", 1.4, "M6.5 16.3h.1M9.6 13.3h.1M12.4 16.5h.1M15 13.5h.1M17.7 16.4h.1"),
+    okono: o("#4a4741", 12, 14.2, 11.2, 8) + o("#6b665d", 12, 13.4, 10.4, 7) + o("#c98a3d", 12, 12.6, 8.3, 5.6) + o("#8a4522", 12, 11.7, 7.3, 4.6) + s("#fff3cf", 1.3, "M6 10.6c1.3 1.6 2.6 1.6 4 0s2.7-1.6 4 0 2.7 1.6 4 0M6.4 13.4c1.3 1.4 2.4 1.4 3.7 0s2.6-1.4 3.9 0 2.4 1.3 3.6 0") + s("#74bd57", 1.7, "M8.6 8.9h.1M13.2 8.4h.1M16.4 12.3h.1M11.6 12.2h.1M8.2 12.2h.1M13.6 15h.1"),
+    juice: s("#e2533d", 1.7, "M14.2 7.5l1.6-5.7h3.4") + p("#fff", "M5 6.8h14l-1.7 14.1c-.1.8-.8 1.3-1.6 1.3H8.3c-.8 0-1.5-.5-1.6-1.3z") + p("#ffb545", "M5.7 9.8h12.6l-1.2 10.4c-.1.6-.5.9-1.1.9H8c-.6 0-1-.3-1.1-.9z") + p("#ffd27f", "M5.7 9.8h12.6l-.2 2H5.9z") + c("#f08a35", 18.3, 7.3, 3.7) + c("#ffd27f", 18.3, 7.3, 2.6) + s("#f08a35", .9, "M18.3 4.9v4.8M15.9 7.3h4.8M16.6 5.6l3.4 3.4M20 5.6l-3.4 3.4"),
+    crepe: p("#f2c27a", "M6.2 8.5h11.6L12.9 22c-.3.8-1.5.8-1.8 0z") + p("#d99a4a", "M12 8.5h5.8L12.9 22c-.2.4-.5.6-.9.6z", ' opacity=".55"') + c("#f9c6c1", 8.6, 7.4, 3.1) + c("#fbd5d0", 12.3, 5.9, 3.5) + c("#f9c6c1", 15.8, 7.4, 2.9) + p("#e0452d", "M12.9 5.8c-1.6-1.2-1.7-3.3-.2-4 .9-.4 2.2 0 2.6 1 .5 1.2-.4 2.7-2.4 3z") + s("#7a4022", 1.3, "M7.2 6.5l2.3 1.7M14.7 6.8l2 1.4M9.7 5.4l1 1.4") + s("#5fa845", 1.2, "M13.5 1.6l.9-1"),
   };
 
   // チェーンごとの絵。ここにないチェーンは、お店の種類の絵を使う
@@ -94,6 +97,12 @@
     katsuya: "katsu", matsunoya: "katsu", katsuan: "katsu", tonkara: "katsu", tenya: "ten", gomihattin: "gyoza", bamiyan: "gyoza", saizeriya: "pasta", jollypasta: "pasta",
     yayoiken: "rice", sato: "rice", yumean: "rice", yohei: "rice", aiya: "rice", chawan: "rice", musashino: "c", syabuyo: "pot",
     dondon: "rice", tenjinya: "ball", shiroku: "rice", sumire: "stick", toriki: "stick", hakkenden: "stick", onyasai: "pot", akakara: "pot", br31: "ice",
+    hottomotto: "rice", karayama: "fry", karayoshi: "fry", vdf: "bread", bagel: "bread", karin: "juice", gongcha: "juice", gindaco: "tako", takohai: "tako", beardpapa: "cake", dipper: "crepe", floresta: "donut", bricco: "tako", subway: "bread",
+    dominos: "pizza", vorno: "pizza", kamakura: "pasta", goemon: "pasta", vansan: "pasta", pietro: "pasta", olive: "pasta", happyvalley: "pasta", pepper: "pan", gkshokudo: "y", gogocurry: "pan", yamaokaya: "noodle", denmaru: "noodle", kagetsu: "noodle",
+    tadokoro: "noodle", sugakiya: "noodle", rairaitei: "noodle", ichiran: "noodle", ippudo: "noodle", ramenexpress: "noodle", ajisen: "noodle", yokozuna: "noodle", makotoya: "noodle", kairikiya: "noodle", machida: "noodle", yurakuya: "noodle", bannai: "noodle",
+    shoan: "soba", yudetaro: "soba", ogiso: "soba", sojibo: "soba", mingei: "udon", hannosuke: "ten", dohtonbori: "okono", okonomihonpo: "okono", osakaohsho: "gyoza", longhu: "gyoza", hamayu: "gyoza", kisoji: "pot", kushikatsu: "stick", gabuchiki: "fry",
+    nihonichi: "stick", torina: "stick", sakura: "katsu", ajisakura: "katsu",
+    ishigamaya: "pan", shijan: "rice", kanoya: "soba", kineya: "udon", oraga: "soba", chanpon: "noodle", tenkaippin: "noodle", ichikakuya: "noodle", heartbread: "bread", tengu: "rice", kamadoya: "rice", manneken: "cake", shirokuc: "rice", shirokud: "rice", tempra: "ten",
     uotami: "lamp", shirokiya: "lamp", warawara: "lamp", ginji: "lamp", yamauchi: "lamp", sennen: "lamp", fukufuku: "lamp",
   };
 }

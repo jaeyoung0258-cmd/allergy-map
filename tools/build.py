@@ -4,6 +4,7 @@
   区分  m=食事 s=サイド k=おこさま w=デザート d=ドリンク c=ソース・調味料
   理由  L=製造ラインを共有 O=揚げ油を共用 o=揚げ油を共用の可能性 T=調理器具を共用 S=工場や店内で触れる可能性
         F=揚げ油の原料 Q=原料に混ざっている可能性 N=そばと同じ湯・器具 G=種類のわからない魚介
+        D=公式の表の中で印が食いちがっている Y=公式の表が古い V=名前にナッツとあるが、どのナッツか書かれていない
 """
 import collections
 import functools
@@ -13,6 +14,7 @@ import re
 
 import extra
 import more
+import wide
 from common import CANON
 
 BIT = {a: 1 << i for i, a in enumerate(CANON)}
@@ -117,10 +119,11 @@ FRY = re.compile(
     r"シュリンプ|クリスピー|テンダー|鶏から|カレーパン|とろ~りたま|たまフライ")
 NOODLE = re.compile(r"うどん|ラーメン|らーめん|らぁめん|麺|パスタ")
 SUSHI = {"sushiro", "hamazushi", "kurasushi", "totoya", "kappasushi"}
-SOBA_SHARED = {"nakau", "hamazushi", "gusto"} | more.NOODLE_SOBA | extra.NOODLE_SOBA      # 公式に「そばと同じ湯・器具」と書いているチェーン
+SOBA_SHARED = {"nakau", "hamazushi", "gusto"} | more.NOODLE_SOBA | extra.NOODLE_SOBA | wide.NOODLE_SOBA      # 公式に「そばと同じ湯・器具」と書いているチェーン
 
 
 more.CHAINS.update(extra.CHAINS)
+more.CHAINS.update(wide.CHAINS)
 for _id, _c in more.CHAINS.items():
     META.append((_id, *_c["meta"]))
     SYMBOLS[_id] = _c["sym"]
@@ -451,20 +454,69 @@ GROUPERS = {
 GROUPERS.update({k: more.grouper(k) for k in more.CHAINS})
 
 
+# 名前に「ソース」「ドリンク」「スープ」と付く料理や、見出しがずれている表の品を、正しい欄に入れる。\| を含む型は「区分|品名」と照らす
+FIRST = {
+    "cocos": [(r"^ランチ .*(パフェ|白玉|ゼリー|ショコラ)", "w"), (r"^ランチ ", "s")],
+    "bigboy": [(r"バースデー特典", "w"), (r"^ランチ .*シェイク", "d"), (r"^ランチ 単品", "s"), (r"^ランチ ", "M")],
+    "jollypasta": [(r"^ランチ (シーザー|ローストビーフの|フライドチキン)", "s"), (r"^ランチ (ティラミス|選べるジェラート)", "w"), (r"^ランチ ", "M"),
+                   (r"^(キッズ|おこさま) ?(ナポリタン|カルボナーラ|たらこ|ミート|クリーム|コーンベーコン)", "K"), (r"^(おすすめ|パスタ|モーニング).*\|.*ソース([(（].*[)）])?$", "M")],
+    "komeda": [(r"^フード\|(?!追加).*(サンド|スパ|ナポリタン|めんたいクリーム|ミートソース|カリー|プレート)", "M"), (r"^(クラムチャウダー|ミネストローネ|コーンスープ|コンソメ)", "s")],
+    "hanamaru": [(r"^ご飯物\|.*定食", "M"), (r"^うどん季節2その他\|ごぼ天", "s"), (r"^うどん季節2その他\|", "M")],
+    "ringerhut": [(r"^(にんにく竹炭)?ぎょうざ\d+個定食", "M"), (r"トッピング", "s")],
+    "kourakuen": [(r"^(カレーライス|チャーハン|チャーシュー丼|鶏そぼろキムチ丼)$", "M"), (r"^アンニン豆腐", "w")],
+    "katsuan": [(r"ランチセット$", "M")],
+    "marugame": [(r"^(親子丼|かつ丼|牛とろたま丼)$", "M")],
+    "totoya": [(r"^ちびっこ(コンビ|三貫)", "K"), (r"^(いなり|たまご|生ゆば握り|数の子)$", "m")],
+    "royalhost": [(r"^フルハウスブレックファスト", "M"), (r"^ソーセージ ?\d本", "s"), (r"ガトーショコラ", "w")],
+    "nikukome": [(r"^王道ステーキ", "M")],
+    "aiya": [(r"^お子様ねぎとろ|^藍屋丸キッズ", "K")],
+    "sagami": [(r"^串かつ1本|^揚げ物3種盛り", "s")],
+    "sato": [(r"鍋のおとも.*\|.*(天丼|ちゃんこ鍋|ちらし|鴨そば|鴨うどん|にぎりすし|雑炊)", "M"), (r"鍋のおとも.*\|(?!.*だし).*(天ぷら|数の子|炊合せ|茶碗蒸し|単品|ごはん|うどん|ラーメン)", "s")],
+    "mcdonalds": [(r"^(ロールケーキ|プリンケーキ|マカロン)|スコーン$", "w")],
+    "sukiya": [(r"らーめん$|^牛すき鍋\(|麻辣湯鍋$", "M"), (r"辛口ソース$", "c")],
+    "musashino": [(r"^フォレストスペシャル\|.*【選択ドリンク", "M"), (r"^ロコモコ", "M"), (r"^ブラックペッパー", "c")],
+    "laohana": [(r"TERIYAKIソース$|照り焼きバターソース$|^トースト&", "M")],
+    "dennys": [(r"^(ランチセット|パスタ・ドリア・グラタン)\|(?!(おろし|ガーリック|和風|デミグラス)ソース|【).*ソース$", "M"), (r"低アレルゲンケーキ", "w")],
+    "bamiyan": [(r"^海老のチリソース|麻辣湯$", "M")],
+    "jonathan": [(r"^竜田チキン甘辛醤ソース$", "M")],
+}
+
+
+def first(f, rules):
+    rules = [(re.compile(p), g) for p, g in rules]
+
+    def h(r, i, rows):
+        q = f(r, i, rows)
+        if not q or not q[1]:
+            return q
+        g = next((g for p, g in rules if p.search(f"{r['cat']}|{q[1]}" if "\\|" in p.pattern else q[1])), None)
+        return (g, *q[1:]) if g else q
+    return h
+
+
+GROUPERS.update({k: first(GROUPERS[k], v) for k, v in FIRST.items()})
+
+
 # 朝食やランチの欄に入っていても、それだけでは食事にならないもの
 DESSERT = re.compile(r"パフェ|(?<!ホット)(?<!パン)ケーキ|ヨーグルト|プリン|ゼリー|ガトー|白玉|シャーベット|シナモンロール|あんぱん|(フルーツ|りんご)ワッフル")
-ASIDE = re.compile(r"^【(サイドオーダー|選べるメイン|おかず単品)|^ランチ |^MOおかわり|カプレーゼ$|カレーパン$|^\d個カキフライ$|^ローストチキン\d個$|"
+ASIDE = re.compile(r"^【(サイドオーダー|選べるメイン|おかず単品)|^MOおかわり|カプレーゼ$|カレーパン$|^\d個カキフライ$|^ローストチキン\d個$|"
                    r"^(温泉卵|ゆで卵|トマトのグリーンサラダ|トースト|フォッカチオ|旨辛豚つけ汁用|芋煮つけ汁|カレールー)$")
 
 
 # おこさまの欄は食事だけにして、飲みもの・デザート・単品はそれぞれの欄に移す
-KID_MEAL = re.compile(r"焼肉セット|ふりかけごはん|ライス|カレー|ラーメン|らーめん|うどん|スパゲティ|ナポリタン|ランチ|プレート|丼|雑炊|リゾット|バーガー|ドッグ|ハンバーグ|ピザ|牛めし|ビビンバ|クッパ|そば|ごぜん|御膳|いろどり|3点")
+KID_MEAL = re.compile(r"焼肉セット|サンド|スパゲッティ|パスタ|オムライス|グラタン|ドリア|チャーハン|らあめん|^(お子様|お子さま|おこさま|キッズ)\S{0,2}セット(?!.*(ゼリー|アイス))|ふりかけごはん|ライス|カレー|ラーメン|らーめん|うどん|スパゲティ|ナポリタン|ランチ|プレート|丼|雑炊|リゾット|バーガー|ドッグ|ハンバーグ|ピザ|牛めし|ビビンバ|クッパ|そば|ごぜん|御膳|いろどり|3点|ちゃんぽん|すしセット|寿司|べんとう|定食|とんかつ|はんばーぐ|バーグ|ステーキ|マフィン|わんぱくセット")
 KID = [("s", re.compile(r"^トッピング (?!.*ゼリー)|^単品|ポテトセット|ナゲットセット")), ("d", re.compile(r"^すきすきセット")), ("k", KID_MEAL),
        ("w", re.compile(r"ゼリー|プリン|アイス|ソフト|パンケーキ|フルーツ")), ("d", re.compile(r"ジュース|ミルク|ソーダ|果汁")), ("s", re.compile("."))]
 
 
 def kid(n):
     return next(g for g, p in KID if p.search(n))
+
+
+# 「おろしポン酢」「天つゆ」のように、たれやソースだけの品（一品の欄に入っていることがある）
+SAUCE_ONLY = re.compile(r"^(【別添】|トッピング\)|追加)?\s*(鬼?おろし|天|かけ|ざる|つけ|串カツ|BBQ|バーベキュー|タルタル|シーザー|和風|ごま|胡麻|焙煎ごま|玉ねぎ|オニオン|ノンオイル和風|味噌|しょうゆ|醤油|"
+                        r"ストロベリー|キャラメル|チョコレート|オリジナル|天丼の|食べるねぎ|ねぎ|特製|フレンチ|イタリアン|青じそ|コチュジャン|ハニー|安楽亭)?"
+                        r"(ソース|ドレッシング|つゆ|ポン酢|だれ|たれ|ラー油|ケチャップ|マスタード|マスタードソース|マヨネーズ|しょうゆ|醤油)(\((単品|\d+ ?(g|ml|cc))\))?$")
 
 
 def meal_or_not(n):
@@ -477,11 +529,27 @@ def meal_or_not(n):
 
 
 NO_INFO = ("不明", "空欄", "調査中")
+NUT_NAME = [(a, re.compile(p)) for a, p in (("くるみ", "くるみ|クルミ|胡桃|ウォルナッツ"), ("カシューナッツ", "カシュー"), ("アーモンド", "アーモンド"), ("マカダミアナッツ", "マカダミア"), ("ピスタチオ", "ピスタチオ"), ("落花生", "ピーナッツ|ピーナツ|落花生"))]
+ANY_NUT = re.compile("(?<!コ)(?<!ドー)(?<!ピー)ナッツ(?!抜|なし|除)|ヘーゼル|プラリネ|ピーカン|ペカン|ジャンドゥ|ノワゼット")
+NUTS = sum(BIT[a] for a in ("くるみ", "カシューナッツ", "アーモンド", "マカダミアナッツ", "ピスタチオ"))
 
 
 def convert(chain, table):
     """記号をビットに直す。"""
     kinds, unknown, out = SYMBOLS[chain], collections.Counter(), []
+
+    def named(n, u):
+        """料理の名前にナッツがあるのに、表に印がない（または、表にその品目の欄がない）とき。"""
+        p = {}
+        for a, pat in NUT_NAME:
+            if pat.search(n) and not u & BIT[a]:
+                if BIT[a] & ~sum(BIT[b] for b in table.cov):
+                    u |= BIT[a]
+                else:
+                    p["D"] = p.get("D", 0) | BIT[a]
+        if ANY_NUT.search(n) and not u & NUTS:
+            p["V"] = NUTS
+        return u, p
 
     def bits(marks):
         u, x, p = 0, 0, collections.defaultdict(int)
@@ -493,7 +561,7 @@ def convert(chain, table):
                 if None in ks:
                     x |= BIT[a]
                     unknown[s] += 1
-                for k in ks - {None}:
+                for k in ks - {None, ""}:                 # "" は「入っていない」の印
                     if k == "U":
                         u |= BIT[a]
                     else:
@@ -508,15 +576,33 @@ def convert(chain, table):
         if not res or not res[1]:
             continue
         u, x, p = bits(r["marks"])
-        g = kid(res[1]) if res[0] == "k" else meal_or_not(res[1]) if res[0] == "m" and chain not in SUSHI else res[0]
+        u, q = named(res[1], u)
+        p.update({k: p.get(k, 0) | v for k, v in q.items()})
+        x &= ~u
+        g = res[0].lower() if res[0] in ("K", "M") else kid(res[1]) if res[0] == "k" else meal_or_not(res[1]) if res[0] == "m" and chain not in SUSHI else res[0]
+        if g == "s" and SAUCE_ONLY.match(res[1]):
+            g = "c"
         out.append({"n": res[1], "g": g, "t": res[2], "a": res[3], "u": u, "x": x, "p": p, "size": res[4] if len(res) > 4 else "", "fry": len(res) > 5 and res[5], "r": res[6] if len(res) > 6 else [], "b": res[7] if len(res) > 7 else 0,
                     "w": [[re.sub(r"\s*\d+cc|\s*\d+g|【.*?】|\(おこさまハンバーグ用\)", "", n), bits(m)[0]] for n, m in r.get("extra", [])]})
     return out, ALL & ~sum(BIT[a] for a in table.cov), unknown
 
 
+# 名前に入っている食べものの印が公式の表にない品、ほかの行と印が食いちがう品。書きもれかもしれないので「注意」にする
+DOUBT = {
+    "sawayaka": [(r"バーニャカウダソース付き", ["乳", "大豆"])],
+    "yamauchi": [(r"ミートドリア$", ["小麦"])],
+    "sennen": [(r"^エビマヨの", ["えび"]), (r"カスタードまん$", ["卵"])], "fukufuku": [(r"^エビマヨの", ["えび"]), (r"カスタードまん$", ["卵"])],
+    "amiyaki": [(r"^和風ペペロンチーノ$", ["小麦"])], "sumire": [(r"えびせん$", ["えび"])],
+    "dohtonbori": [(r"^ねぎマヨもんじゃ$", ["卵"])], "kamakura": [(r"ペコリーノチーズのサラダ", ["乳"])],
+    "vansan": [(r"パルミジャーノカルボナーラ|ショコラプリン|^プリン アモーレ", ["卵"])], "ogiso": [(r"大海老天$", ["えび"])],
+    "vorno": [(r"^明太子と青じそのオイルソース$", ["小麦"]), (r"^濃厚エビクリーム$", ["えび"])], "nihonichi": [(r"^うな重\(大\)$", ["卵"])],
+    "okonomihonpo": [(r"^タコさんウィンナー\(3匹\)$", ["小麦", "乳"])], "karayama": [(r"^ポテトフライ 1pc$", ["小麦", "乳", "大豆"])],
+}
+
+
 def finish(chain, rows, fry_mode):
     """揚げ油とそばの注意を足し、サイズ違いなどの重複をまとめる。"""
-    for pat, al in more.CHAINS.get(chain, {}).get("doubt", []):      # 公式の表の中で印が食いちがっていて、書きもれが疑われる品
+    for pat, al in more.CHAINS.get(chain, {}).get("doubt", []) + DOUBT.get(chain, []):      # 公式の表の中で印が食いちがっていて、書きもれが疑われる品
         hit = [r for r in rows if re.search(pat, r["n"])]
         for r in hit:
             r["p"]["D"] = r["p"].get("D", 0) | sum(BIT[a] for a in al)
@@ -530,6 +616,8 @@ def finish(chain, rows, fry_mode):
             r["p"][k] = r["p"].get(k, 0) | oil
         if chain in SOBA_SHARED and r["g"] in "mks" and NOODLE.search(r["n"]) and "そば" not in r["n"]:
             r["p"]["N"] = BIT["そば"]
+        if more.CHAINS.get(chain, {}).get("old"):        # 公式の表が古いときは、印のない品目も「注意」にする
+            r["p"]["Y"] = ALL
         r["p"] = {k: v & ~r["u"] for k, v in sorted(r["p"].items()) if v & ~r["u"]}      # 並びをそろえて、更新の差分に余計なものを出さない
     by = collections.OrderedDict()
     for r in rows:
