@@ -16,11 +16,13 @@ import traceback
 import build
 import extra_sources
 import more_sources
+import shop_sources
 import sources
 import wide_sources
 from common import CANON
 
-SOURCES = {**sources.ALL, **more_sources.ALL, **extra_sources.ALL, **wide_sources.ALL}
+SOURCES = {**sources.ALL, **more_sources.ALL, **extra_sources.ALL, **wide_sources.ALL, **shop_sources.ALL}
+EVERY = {"chateraise": 7, "chikuya": 7, "sanmarco": 7, "cozy": 7, "fujiya": 7, "maisen": 7}      # 商品ごとにページがあるサイトは、相手に負担をかけないように、読む間をあける（日）。毎朝の更新では1日に1チェーンまで
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "data", "menus.json")
 JST = datetime.timezone(datetime.timedelta(hours=9))
 
@@ -67,11 +69,18 @@ def main():
     if os.path.exists(OUT):
         old = {c["id"]: c for c in json.load(open(OUT, encoding="utf-8"))["chains"]}
     want = sys.argv[1:] or [m[0] for m in build.META]
-    result, log, failed = dict(old), [], 0
+    result, log, failed, slow = dict(old), [], 0, False
     with tempfile.TemporaryDirectory() as tmp:
         for cid in want:
+            last = old.get(cid, {}).get("fetched")
+            if not sys.argv[1:] and last and cid in EVERY:
+                if slow or (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(last)).days < EVERY[cid]:
+                    log.append(f"| {old[cid]['name']} | {old[cid]['updated'] or '記載なし'} | {len(old[cid]['menus'])}品 | {EVERY[cid]}日ごとに読む（前回 {last}） |")
+                    continue
+                slow = True
             try:
-                new, unknown = build.chain_json(cid, SOURCES[cid](tmp), today)
+                table = SOURCES[cid](tmp)
+                new, unknown = build.chain_json(cid, table, table.fetched or today)
                 why = problem(old.get(cid), new, unknown)
                 if why:
                     raise ValueError(why)

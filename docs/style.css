@@ -18,6 +18,7 @@
 [hidden] { display: none !important; }
 html { font-size: 17px; height: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }   /* iPhoneの文字サイズ設定は app.js で反映する */
 body {
+  -webkit-line-break: strict; line-break: strict;                        /* 行の頭に「ー」や小さい「ゃ」を置かない */
   margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
   background: var(--paper); color: var(--ink); font: 500 1rem/1.5 var(--body); -webkit-font-smoothing: antialiased;
 }
@@ -259,7 +260,8 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .who > .info { --line: 3px; }
 .who > .guess, .who > .weak, .who > .none { --line: 2.5px; }
 .who h1 { font: 900 1.46rem/1.25 var(--display); }
-.who h1 span { display: inline-block; }
+.who h1 span { display: inline-block; text-wrap: balance; }
+.who h1.slim { font-size: 1.2rem; }
 .who p { font-size: .88rem; line-height: 1.5; color: var(--sub); }
 .who p span { display: inline-block; margin-right: .9em; }
 .who .stand { margin-top: 2px; font-weight: 700; }

@@ -224,7 +224,7 @@ def grouper(cid):
         if drop and drop.search(n):
             return None
         g = next((g for p, g in cats if p.search(cat)), "?")
-        if g is None or re.search(ALCOHOL, n) and not re.search("ソース|煮|蒸し|カレー|ステーキ|漬け|ジェラート|ゼリー|ビネガー|ケーキ|ワインダー|カクテルサラダ|カクテルソース", n):
+        if g is None or re.search(ALCOHOL, n) and not re.search("ソース|煮|蒸し|カレー|ステーキ|漬け|ジェラート|ゼリー|ビネガー|ケーキ|ワインダー|カクテルサラダ|カクテルソース|リゾット|ジュレ", n):
             return None
         plain = n
         for p, t in fix:
@@ -249,6 +249,6 @@ def grouper(cid):
         tag = next((t for p, t in tags if p.search(cat) or p.search(plain)), "")
         if not tag:
             tag = "朝" if re.search("モーニング|朝食|朝定食|朝ごはん", cat) else "ランチ" if re.search("ランチ|お昼の", cat) else "季節" if re.search("季節|期間限定|フェア", cat) else ""
-        low = 1 if re.search("低アレルゲン|アレルギー特定原材料", cat + n) else 0
+        low = 1 if re.search("低アレルゲン|アレルギー特定原材料|アレルギー対応", cat + n) else 0
         return (g, n, tag, low, sz, 1 if fry and fry.search(n) else 0, r.get("pref") or [], pot)
     return f

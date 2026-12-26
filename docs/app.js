@@ -22,7 +22,7 @@
   const WHY = {
     L: "製造ラインを共有", O: "揚げ油を共用", o: "揚げ油を共用しているかも", T: "調理器具を共用", S: "工場や店内で触れる可能性",
     F: "揚げ油の原料", Q: "原料に混ざっている可能性", N: "そばと同じ湯・器具", G: "種類のわからない魚介を使用", D: "公式の表の印が食いちがっている",
-    Y: "公式の表が古い", V: "名前に「ナッツ」とある（種類は書かれていない）", A: "杏仁はアーモンドと近い（公式の表に欄がない）",
+    Y: "公式の表が古い", V: "名前に「ナッツ」とある（種類は書かれていない）", A: "杏仁はアーモンドと近い（公式の表に欄がない）", R: "抜いてもらえる食材に入っている",
   };
   const SAY = ["使っていない", "注意", "使っている"];
   // 印の形。1品ずつの印と、お店の絵の右下に付く印で、同じものを使う
@@ -61,6 +61,8 @@
     return n;
   };
   const words = (n) => n.split(/[ \u3000]+/).flatMap((w, i) => [i ? " " : "", el("span", {}, w)]);      // 店の名前は空白のところで折り返す
+  // 1文字だけ次の行にこぼれる長さ（全角で10〜11文字）の名前は、少し小さくして1行に入れる
+  const slim = (n) => (n.split(/[ \u3000]+/).some((w) => { const k = [...w].reduce((t, x) => t + (x < "\u0100" ? 0.56 : 1), 0); return k > 9 && k <= 11; }) ? "slim" : "");
   const draw = (inner, box, attrs = 'aria-hidden="true"') => {      // このファイルに書いた図だけを渡す
     const t = document.createElement("template");
     t.innerHTML = `<svg viewBox="0 0 ${box} ${box}" ${attrs}>${inner}</svg>`;
@@ -919,7 +921,9 @@
     const all = menus(c, p).map((r) => ({ r, j: judge(r, c) }));
     const cats = GROUPS.map(([g, t]) => ({ g, t, l: all.filter((x) => x.r.g === g), n: n[g] })).filter((x) => x.l.length);
     const first = (g, j) => cats.find((x) => x.g === g && x.n[j]);
-    let cat = first("k", 0) || first("m", 0) || first("k", 1) || first("m", 1) || first("s", 0) || cats[0], word = query || "", asking = !!query;
+    const most = (j) => cats.filter((x) => (x.g === "s" || x.g === "w") && x.n[j]).sort((a, b) => b.n[j] - a.n[j])[0];
+    // 最初に開く分類。食事に合うものがなければ、サイドとデザートのうち、合うものの多いほう
+    let cat = first("k", 0) || first("m", 0) || (c.genre === "c" && first("w", 0)) || first("k", 1) || first("m", 1) || most(0) || most(1) || cats[0], word = query || "", asking = !!query;
     const open = new Set(["c"]);                 // 「使っている」を開いてある分類。ソースは最初から見せる
     if (d == null && s) d = km(origin, s);
     const sign = BOARD[c.id] || c.name, place = onMap(s ? `${sign} ${s.branch} ${PREF[s.p - 1]}` : sign);
@@ -993,7 +997,7 @@
       el("p", { className: "date" }, `${when ? `公式の表は${when}更新。` : ""}このアプリには${md(c.fetched)}に取り込みました。原材料は予告なく変わることがあります。注文の前に、公式の表とお店で確認してください。`));
     shop.node.replaceChildren(
       el("div", { className: "grab" }, button({ className: "handle", "aria-label": "メニューを広げる" }),
-        el("div", { className: "who" }, disc(face(c), n.tone, "big"), el("div", {}, el("h1", { id: "shopName", tabIndex: -1 }, ...words(c.name)), spot, el("p", { className: `stand ${n.tone}` }, n.say)),
+        el("div", { className: "who" }, disc(face(c), n.tone, "big"), el("div", {}, el("h1", { id: "shopName", tabIndex: -1, className: slim(c.name) }, ...words(c.name)), spot, el("p", { className: `stand ${n.tone}` }, n.say)),
           button({ className: "x", "aria-label": "閉じる", on: { click: back } }, icon("close")))),
       scroll);
     drawBar();
@@ -1039,7 +1043,7 @@
     body.push(el("section", { className: "box" }, el("h2", {}, "お店で聞くとき", copied), said));
     shop.node.replaceChildren(
       el("div", { className: "grab" }, button({ className: "handle", "aria-label": "くわしく見る" }),
-        el("div", { className: "who" }, bit(s, v, "big"), el("div", {}, el("h1", { id: "shopName", tabIndex: -1 }, ...words(s.name)),
+        el("div", { className: "who" }, bit(s, v, "big"), el("div", {}, el("h1", { id: "shopName", tabIndex: -1, className: slim(s.name) }, ...words(s.name)),
           el("p", {}, el("span", {}, g.t), el("span", {}, `${origin.label === "この範囲" ? "地図の中心" : origin.label}から${kmText(d)}`))),
           button({ className: "x", "aria-label": "閉じる", on: { click: back } }, icon("close")))),
       el("div", { className: "scroll" },

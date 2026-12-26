@@ -15,7 +15,7 @@ import urllib.parse
 import pdfplumber
 
 from common import fill, ALIAS, CANON, IGNORED, Table, allergen, clean_name, find_date, get, marks_of, nfkc, pdf_text, session, squash, sym
-from extra_sources import ALL28, COPIED, NUTS, add_side, colo, copied, listed
+from extra_sources import ALL28, COPIED, NUTS, add_side, colo, copied, kept, listed, monteroza
 from more_sources import empty, heading, heads, is_head, pdf, skylark, split_rows, tables, upright
 from sources import find_link, soup
 
@@ -1257,6 +1257,212 @@ def ginsara(tmp):
     return t
 
 
+# ---------------------------------------------------------------- 静岡県の店（続き）
+def stamina(tmp):
+    """すたみな太郎（食べ放題）。使っている品目は、欄ではなく言葉で並んでいる。右の欄は、工場で混ざる可能性。
+    店の種類ごとに○の欄がある。静岡県の2店は、ふつうの店（静岡西店）と PREMIUM BUFFET（浜松西インター店）なので、その2つの欄だけを見る。"""
+    p = link("stamina", tmp, ("https://staminataro.jp/menu/", r"アレルゲン情報"))
+    t = Table()
+    t.updated = newest(pdf_text(p, 1, 1), r"(\d{4})\.(\d{1,2})\.(\d{1,2})\s*現在")
+    with pdfplumber.open(p) as d:
+        rows = [r for pg in d.pages for tb in pg.extract_tables() for r in tb]
+    top = [clean_name(c) for c in rows[0]]
+    a, b, k, m = top.index("すたみな太郎"), top.index("すたみな太郎PREMIUMBUFFET"), next(i for i, c in enumerate(top) if c.startswith("特定原材料")), next(i for i, c in enumerate(top) if "混入の可能性" in c)
+    words = lambda cells: {x for c in cells if clean_name(c) and clean_name(c) != "米" for x in listed(c)}
+    for r in rows:
+        nm = clean_name(r[1])
+        if clean_name(r[0]) == "分類" or not nm or re.search(r"※(?!店舗).{1,6}限定", nm):      # 「※大垣店限定」など、ほかの県の店だけの品
+            continue
+        west, pre = (bool(sym(r[i])) for i in (a, b))
+        if not west and not pre:
+            continue
+        nm = re.sub(r"\s*※店舗店?限定$", "(一部の店)", nm)
+        t.add(ALL28, name=nm, cat=clean_name(r[0]) + ("" if west and pre else "｜静岡西店" if west else "｜浜松西インター店"), marks={**{x: "▲" for x in words(r[m:])}, **{x: "●" for x in words(r[k:m])}})
+    return t
+
+
+def gratefuls(tmp):
+    """印は文字ではなく図形。塗りつぶしの丸は使っているもの、白い丸は抜いてもらえるもの（何を抜くかは、表の右に書いてある）。"""
+    p = link("gratefuls", tmp, ("https://gratefuls.co.jp/menu.php", r"allergy_\d{6}\.pdf"))
+    t = Table()
+    with pdfplumber.open(p) as d:
+        pg = d.pages[0]
+        tb = pg.find_tables()[0]
+        body = tb.extract()
+        cur = heads(body[0])
+        dots = [c for c in pg.curves + pg.rects if 5 < c["x1"] - c["x0"] < 14 and abs((c["x1"] - c["x0"]) - (c["bottom"] - c["top"])) < 1]
+        n, words = 0, [w for w in pg.extract_words() if w["x0"] > tb.bbox[2]]
+        for r, box in zip(body[1:], tb.rows[1:]):
+            marks, (y0, y1) = {}, (box.bbox[1], box.bbox[3])
+            for i, al in cur.items():
+                x0, _, x1, _ = box.cells[i]
+                hit = [c for c in dots if x0 < (c["x0"] + c["x1"]) / 2 < x1 and y0 < (c["top"] + c["bottom"]) / 2 < y1]
+                if hit:
+                    n, marks[al] = n + len(hit), "●" if any(c["fill"] and c["non_stroking_color"] not in ((0, 0, 0, 0), (1, 1, 1), (1,), 1) for c in hit) and not any(c["stroke"] and not c["fill"] for c in hit) else "○"
+            off = "・".join(w["text"] for w in words if y0 < (w["top"] + w["bottom"]) / 2 < y1)
+            t.add(cur, name=clean_name(r[0]), cat="", memo=f"{off}は抜ける" if off and "○" in marks.values() else "", marks=marks)
+        if n < len(body) or n != len([c for c in dots if tb.bbox[0] < c["x0"] < tb.bbox[2] and tb.rows[1].bbox[1] < c["top"] < tb.bbox[3]]):
+            raise ValueError("印の丸の数が合いません")
+    m = re.search(r"allergy_(\d\d)(\d\d)(\d\d)", find_link("https://gratefuls.co.jp/menu.php", r"allergy_\d{6}\.pdf"))
+    t.updated = f"20{m[1]}-{m[2]}-{m[3]}"
+    return t
+
+
+def pisola(tmp):
+    """番号の付いた行が料理。1ページ目のキッズの欄だけは、番号のない行に、その料理の中身（パスタ・ベーコンなど）が分けて書かれている。"""
+    p = link("pisola", tmp, ("https://pisola.jp/allergy", r"allergy_list\.pdf"))
+    t = Table()
+    t.updated = newest(pdf_text(p, 1, 99), YMD)
+    for pn, top, cur, r in tables(p, 20):
+        nm = clean_name(r[1])
+        if nm and (clean_name(r[0]) or pn > 1):
+            t.add(cur, name=nm, cat=clean_name(top[1]), marks=marks_of(cur, r))
+    return t
+
+
+def ootoya(tmp):
+    """大戸屋。店ごとのページに、料理ごとの品目が絵（alt に品目名）で並んでいる。静岡県の3店をまとめ、どこか1店でも使っていれば使っているとみなす。"""
+    t, by = Table(), {}
+    for shop, no in (("静岡清水店", 27355), ("ウェルディ長泉店", 27457), ("サントムーン柿田川店", 28811)):
+        s = soup(get(f"https://www.ootoya.com/menu_list/info/allergy/{no}"))
+        if shop[:2] not in s.get_text() or "28品目" not in s.get_text():
+            raise ValueError(f"{shop} のページではありません")
+        tabs = [b.get_text(strip=True) for b in s.select(".c-tab-01 .c-form-button-01__normal")]
+        if len(tabs) != len(s.find_all("table")):
+            raise ValueError(f"表と見出しの数が合いません: {tabs}")
+        for cat, tb in zip(tabs, s.find_all("table")):
+            for tr in tb.find_all("tr"):
+                td = tr.find("td")
+                if not td:
+                    continue
+                al = {allergen(i["alt"]) for i in td.find_all("img")}
+                if None in al:
+                    raise ValueError(f"知らない品目です: {[i['alt'] for i in td.find_all('img')]}")
+                k = (clean_name(tr.find("th").get_text(" ", strip=True)), cat)
+                by.setdefault(k, {})[shop] = al
+    for (n, c), v in by.items():
+        t.add(ALL28, name=n, cat=c, marks={a: "●" for x in v.values() for a in x})
+    return t
+
+
+def sunosuke(tmp):
+    """沼津すし之助。寿司は「品目ごとに、使っているネタ」、そのほかは「料理ごとに、使っている品目」で書かれている。どこにも名前のないネタは、表からは分からないので載せない。"""
+    s = soup(get("https://www.sushi-no-suke.com/allergy/"))
+    t, by = Table(), {}
+    t.updated = newest(s.get_text(" "), r"更新日\s*[:：]\s*(\d{4})-(\d\d)-(\d\d)")
+    neta, side = s.find_all("table")[:2]
+    items = lambda c: [x for y in c.get_text("\n", strip=True).split("\n") if (x := clean_name(y).lstrip("・").strip())]
+    cov = {"えび", "かに", "小麦", "卵", "乳", "落花生", "大豆", "くるみ", "ゼラチン", "あわび", "いか", "いくら", "ごま", "さけ", "さば", "りんご"}      # 1つ目の表の見出しと「その他」の品目
+    for tr in neta.find_all("tr")[1:]:
+        th, td = tr.find_all(["th", "td"])[:2]
+        a = re.sub(r"\(.*", "", clean_name(th.get_text(" ", strip=True))).strip()
+        if a == "その他":
+            if {allergen(x) for x in items(td)} != {"あわび", "いか", "いくら", "ごま", "さけ", "さば", "りんご"}:
+                raise ValueError("「その他」の品目が変わりました")
+            continue
+        if allergen(a) not in cov:
+            raise ValueError(f"知らない品目です: {a}")
+        for n in items(td):
+            if n in ("–", "-", "ー"):
+                continue
+            more = re.search(r"\((.+?)も含む\)", n)
+            n = re.sub(r"\s*\((.+?も含む|トッピング部分)\)", "", n)
+            by.setdefault(("寿司", n), set()).update({allergen(a), *(listed(more[1]) if more else ())})
+    for tr in side.find_all("tr")[1:]:
+        th, td = tr.find_all(["th", "td"])[:2]
+        n, x = clean_name(th.get_text(" ", strip=True)), nfkc(td.get_text("\n", strip=True))
+        found = {b for w in ("小麦", "卵", "乳成分", "大豆", "鶏肉", "えび", "いか", "さば", "りんご", "リンゴ") if w in x for b in [allergen(w)]}
+        if n == "アイス各種":                               # 「ゆずシャーベットはアレルギー品目含まず」とある
+            if "ゆずシャーベットはアレルギー品目含まず" not in x or "【バニラ・抹茶・チョコアイス】" not in x:
+                raise ValueError("アイスの書き方が変わりました")
+            n = "アイス(バニラ・抹茶・チョコ)"
+            by[("一品", "ゆずシャーベット")] = set()
+        by[("一品", n + {"アジフライ": "(タルタル・中濃ソース込み)", "野菜サラダ": "(ドレッシング・マヨネーズ込み)"}.get(n, ""))] = found
+    for (c, n), al in by.items():
+        t.add([a for a in CANON if a in cov], name=n, cat=c, marks={a: "●" for a in al if a in cov})
+    return t
+
+
+def yakitateya(tmp):
+    """焼きたて屋。メニューのページに、使っている品目が言葉で書かれている。対象の品目数は書かれていないので、名前の出てくる品目だけを「載っている」とする。"""
+    s, rows = soup(get("https://www.yakitateya.com/food")), []
+    for x in s.select(".p-foodlist__item"):
+        al = x.select_one(".p-foodlist__allergen")
+        al.select_one(".p-foodlist__label").extract()
+        rows.append((clean_name(x.select_one(".p-foodlist__name").get_text(" ", strip=True)), clean_name(x.find_previous("h2").get_text(" ", strip=True)), listed(al.get_text(" ", strip=True))))
+    t, cov = Table(), [a for a in CANON if any(a in al for _, _, al in rows)]
+    for n, c, al in rows:
+        t.add(cov, name=n if c == "お好み焼" else f"{c} {n}", cat=c, marks={a: "●" for a in al})
+    return t
+
+
+def ishimatsu(tmp):
+    """石松餃子。3種類の餃子の品目が言葉で書かれている（29品目が対象）。餃子の皮は、そばと同じ施設で作っている。"""
+    s, t = soup(get("https://1402.jp/menu.html")), Table()
+    if "計29品目を対象" not in clean_name(s.get_text(" ")):
+        raise ValueError("対象の品目の書き方が変わりました")
+    for x in s.select("div.item"):
+        dd = x.find("dd")
+        first = nfkc(dd.get_text("\n", strip=True)).split("※")
+        t.add(ALL29, name=clean_name(x.find("h3").get_text(" ", strip=True)), cat="", marks={**({"そば": "▲"} if "そばと同じ施設" in "".join(first[1:]) else {}), **{a: "●" for a in listed(first[0])}})
+    return t
+
+
+SHAT = {"cake-cut": "小物ケーキ", "cake-dec": "デコレーションケーキ", "cake-mei": "デコレーションケーキ", "chld-puf": "シュークリーム", "chld-rol": "ロールケーキ", "chld-cup": "プリン・カップスイーツ", "chld-jpn": "和スイーツ", "wst-fncr": "焼き菓子", "wst-buse": "焼き菓子", "wst-baum": "焼き菓子",
+        "wst-rusk": "焼き菓子", "wst-jele": "ゼリー", "wst-othr": "焼き菓子", "bake-pie": "焼きたて菓子", "ice-bar": "アイス", "ice-corn": "アイス", "ice-cup": "アイス", "ice-mona": "アイス", "ice-othr": "アイス", "ice-cake": "アイスケーキ", "chc-swt": "チョコレート", "chc-othr": "チョコレート",
+        "jpn-moch": "和菓子", "jpn-manj": "和菓子", "jpn-mona": "和菓子", "jpn-cup": "和菓子", "jpn-dora": "和菓子", "jpn-rice": "米菓", "jpn-rw": "和菓子", "jpn-othr": "和菓子", "pan-bred": "パン", "pan-othr": "パン", "D-pizza": "冷凍ピザ", "D-curry": "カレー", "frz-lcrb": "糖質カット", "frz-othr": "冷凍食品",
+        "drk-smth": "飲みもの", "drk-ygrt": "ヨーグルト", "drk-juc": "飲みもの"}
+
+
+def chateraise(tmp):
+    """シャトレーゼ。商品ごとのページの「アレルギー表示（特定原材料等）」を読む。詰め合わせ・お酒と、別ブランドの YATSUDOKI は載せない。
+    ページの数が多いので、update.py では週に1回だけ読む。"""
+    top, t, items = "https://www.chateraise.co.jp", Table(), {}
+    low = set(re.findall(r'href="/ec/g/g(\w+)/"', get(top + "/ec/r/rnallergy/").decode("utf-8").split("block-goods-list", 1)[-1]))
+    for c, cat in SHAT.items():
+        page = 1
+        while True:
+            h = soup(get(f"{top}/ec/c/c{c}{'' if page == 1 else f'_p{page}'}/"))
+            box = h.select_one(".block-goods-list, .block-category-list--goods") or h
+            for a in box.select("a.js-enhanced-ecommerce-goods-name[href*='/ec/g/g']"):
+                items.setdefault(re.search(r"/ec/g/g(\w+)/", a["href"]).group(1), cat)
+            page += 1
+            time.sleep(.3)
+            if not h.find("a", href=re.compile(rf"/ec/c/c{re.escape(c)}_p{page}/")):
+                break
+    for no, cat in items.items():
+        h = soup(get(f"{top}/ec/g/g{no}/"))
+        dt = next((x for x in h.select("dl.block-goods-item-info--spec dt") if x.get_text(strip=True).startswith("アレルギー表示")), None)
+        name = h.select_one("h1")
+        time.sleep(.3)
+        if not dt or not name:                           # スプーンなど、表示のない商品
+            continue
+        s = dt.find_next("dd").get_text(" ", strip=True)
+        t.add(ALL28, name=clean_name(name.get_text(" ", strip=True)), cat=cat + ("｜アレルギー対応" if no in low else ""), marks={a: "●" for a in listed(s)})
+    return t
+
+
+KEBAB = {"68ee527b8880a": "鶏肉", "65e5a8fc2c425": "卵", "65e5a8fe88b83": "りんご", "65e5a8d9158fa": "小麦", "65e5a95a0ddf0": "大豆", "65e5a8fd5b611": "ごま", "65e5a8fcc45e8": "牛肉", "65e5ac8d71ee4": "乳", "65e5acd21aff6": "落花生", "65e5adb6afce0": "オレンジ"}
+
+
+def megakebab(tmp):
+    """メガケバブ。料理ごとに、品目の絵が並んでいる。絵のファイル名と品目の対応は、目で見て決めた。知らない絵があれば止める。"""
+    s, t = soup(get("https://megakebab.com/menu")), Table()
+    for tb in s.find_all("table"):
+        cat = ""
+        for tr in tb.find_all("tr"):
+            c = tr.find_all(["th", "td"])
+            pic = [re.search(r"/img(\w+)\.", i["src"]).group(1) for x in c[1:] for i in x.find_all("img")]
+            nm = clean_name(c[0].get_text(" ", strip=True)) if c else ""
+            if not pic:
+                cat = nm if nm and nm != "使用素材" and len([x for x in c if x.get_text(strip=True)]) == 1 else cat
+                continue
+            if set(pic) - set(KEBAB):
+                raise ValueError(f"知らない絵です: {set(pic) - set(KEBAB)}")
+            t.add([a for a in CANON if a in KEBAB.values()], name=re.sub(r"\s+[A-Z][A-Za-z /]+$", "", nm), cat=cat, marks={KEBAB[x]: "●" for x in pic})
+    return t
+
+
 ALL = {
     "hottomotto": hottomotto, "starbucks": starbucks, "tullys": tullys, "doutor": doutor("doutor_coffee_shop"), "excelsior": doutor("excelsior_caffe"), "doutorkitchen": doutor("doutor_kitchen"), "dominos": dominos,
     "stmarc": sheet("stmarc", MAP28 + "alle_cafe.pdf", 0, n=8, other=9, full=ALL_M), "kamakura": sheet("kamakura", MAP28 + "alle_kamakura.pdf", 0, n=8, other=9, full=ALL_M), "olive": olive,
@@ -1279,6 +1485,14 @@ ALL = {
     "osakaohsho": sheet("osakaohsho", "https://www.osaka-ohsho.com/menu/pdf/allergen.pdf", 1, 0, stack=3, skip="^※", cover=ALL_M, date=(r"(\d{4})年(\d{1,2})月(\d{1,2})日現在",)),
     "dohtonbori": sheet("dohtonbori", "https://www.dohtonbori.com/calorie_allergen.pdf", 1, 0, n=8),
     "okonomihonpo": sheet("okonomihonpo", "https://www.okonomiyaki-honpo.jp/allergy/okonomiyaki-honpo-allergy.pdf", 1, 0, n=8, date=(SLASH,)),
+    **{c: kept(c) for c in ("king", "yuzuan", "marugen", "yakikaru", "pizzala", "pizzahut")},      # 日本の中からしか見られないサイトの表（scripts で読んで tools/copied に置いてある）
+    "stamina": stamina, "gratefuls": gratefuls, "pisola": pisola, "ootoya": ootoya, "sunosuke": sunosuke, "yakitateya": yakitateya, "ishimatsu": ishimatsu, "megakebab": megakebab, "chateraise": chateraise,
+    "nogami": sheet("nogami", ("https://nogaminopan.com/faq/qa_allergie/", r"アレルギー物質一覧表"), 2, 0),
+    "uoman": monteroza("846", "横濱魚萬"), "bungo": monteroza("872", "豊後高田どり酒場"), "bariyasu": monteroza("874-2", "白木屋×バリヤス酒場"), "kabaya": monteroza("865", "かば屋"),
+    "ohsho": copied("ohsho", "https://www.ohsho.co.jp/menu/allergy/", lambda h: [hashlib.sha1(get("https://www.ohsho.co.jp/menu/allergy/img/allergy.jpg")).hexdigest()]),
+    "kandon": copied("kandon", "https://kandon.jp/allergies/", lambda h: [hashlib.sha1(get(urllib.parse.quote(html.unescape(re.search(r'https://kandon\.jp/wp-content/uploads/[^"]+?アレルギー表[^"]+?\.jpg', h).group(0)), safe=":/%"))).hexdigest()]),
+    "torisho": copied("torisho", "https://nis-torisho.com/", lambda h: [hashlib.sha1(get("https://nis-torisho.com/img/menu/allergic_items.jpg")).hexdigest()]),
+    "pearl": copied("pearl", "http://www.pearllady.jp/menu_crepe.html", lambda h: [hashlib.sha1(get("http://www.pearllady.jp/" + re.search(r"pdf/pl_allergens_crepe_\w+\.pdf", h).group(0))).hexdigest()]),
     "longhu": sheet("longhu", "https://www.longhu-dining.jp/menu/pdf/longhu_foodinfo.pdf", 2, 0),
     "yurakuya": sheet("yurakuya", "https://www.yurakuya.jp/menu/pdf/yurakuya_foodinfo.pdf", 2, 0),
     "pepper": sheet("pepper", "https://pepperlunch.com/jp/allergysheet.pdf", 0, "page", pages=[1, 2], date=(YMD, SLASH)),

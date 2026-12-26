@@ -27,12 +27,19 @@ def listed(s):
     """「小麦・卵・さば（鯖）」のように品目を並べた文 → 品目の集まり。知らない言葉があれば止める。"""
     out = set()
     s = re.sub(r"\([^()・、]*\)", " ", nfkc(s))         # 「さば（鯖）」の言いかえ。「えび・小麦（大豆・豚肉）」のかっこは、区切りとみなす
-    for w in re.split(r"[・、,，/／()\s]+", s):
-        if w and w not in ("なし", "ー", "-", "該当なし"):
-            a = allergen(w) or IGNORED.get(squash(w)) or ("魚介類" if re.search("魚介|魚肉|魚醤|魚エキス", w) else None)
-            if not a:
-                raise ValueError(f"知らない品目です: {w}")
-            out.add(a)
+    know = lambda w: allergen(w) or IGNORED.get(squash(w)) or ("魚介類" if re.search("魚介|魚肉|魚醤|魚エキス", w) else None)
+    ws = [w for w in re.split(r"[・、,，/／()\s]+", s) if w and w not in ("なし", "ー", "-", "該当なし")]
+    while ws:
+        w = ws.pop(0)
+        a = know(w)
+        if not a and ws and (a := know(w + ws[0])):        # 「オレン／ジ」のように、マスの中で折り返しているとき
+            ws.pop(0)
+        if not a and len(w) > 1:                           # マスからはみ出して「オレン」で切れているとき。1つに決まるものだけ
+            hit = {know(k) for k in ALIAS if k.startswith(w)}
+            a = hit.pop() if len(hit) == 1 else None
+        if not a:
+            raise ValueError(f"知らない品目です: {w}")
+        out.add(a)
     return out
 
 
@@ -83,19 +90,29 @@ def tenjinya(tmp):
     return t
 
 
+def from_copy(cid):
+    """読み取って tools/copied に置いてある表。x=読めない品目"""
+    d, t = json.load(open(os.path.join(COPIED, cid + ".json"), encoding="utf-8")), Table()
+    t.updated, t.fetched = d["updated"], d.get("read", "")
+    for r in d["rows"]:
+        t.add(d["cov"], name=r["n"], cat=r["c"], memo=r.get("m", ""), marks={**{a: "不明" for a in r.get("x", [])}, **{a: s for s in ("▲", "●") for a in r.get(s, [])}})
+    return d, t
+
+
 def copied(cid, page, same):
     """画像の表。公式ページの画像が、読み取ったときと同じかを確かめてから、読み取ってある中身を使う。"""
     def f(tmp):
-        d = json.load(open(os.path.join(COPIED, cid + ".json"), encoding="utf-8"))
-        now = same(get(page).decode("utf-8", "ignore"))
-        if now != d["images"]:
+        d, t = from_copy(cid)
+        if same(get(page).decode("utf-8", "ignore")) != d["images"]:
             raise ValueError("公式の表の画像が変わりました。読み取り直しが必要です")
-        t = Table()
-        t.updated = d["updated"]
-        for r in d["rows"]:
-            t.add(d["cov"], name=r["n"], cat=r["c"], memo=r.get("m", ""), marks={**{a: "不明" for a in r.get("x", [])}, **{a: s for s in ("▲", "●") for a in r.get(s, [])}})
         return t
     return f
+
+
+def kept(cid):
+    """日本の中からの利用だけを受け付けているサイトの表。毎晩の更新は日本の外で動くので取りに行かず、
+    日本のブラウザーで開いて読んだときの中身を使う。アプリには、読んだ日を取り込みの日として出す。"""
+    return lambda tmp: from_copy(cid)[1]
 
 
 def kshoen_images(h):

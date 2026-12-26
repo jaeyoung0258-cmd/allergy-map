@@ -183,7 +183,7 @@ class Table:
     """1チェーン分の公式表。行を足しながら、品目の並びが途中で変わっていないか確かめる。"""
 
     def __init__(self):
-        self.rows, self.cov, self.updated = [], None, ""
+        self.rows, self.cov, self.updated, self.fetched = [], None, "", ""     # fetched は、今日より前に読んだ中身を使うときだけ
 
     def add(self, cur_or_cov, **row):
         cv = covered(cur_or_cov) if isinstance(cur_or_cov, dict) else list(cur_or_cov)
