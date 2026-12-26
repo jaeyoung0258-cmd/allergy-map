@@ -497,6 +497,10 @@ def first(f, rules):
 GROUPERS.update({k: first(GROUPERS[k], v) for k, v in FIRST.items()})
 
 
+# 食事の欄に載っていても、それだけでは食事にならないもの（白いごはん、汁もの、青菜炒めなど）
+PLAIN = re.compile(r"^(お子様セット )?白?(ライス|ごはん|ご飯|飯)( ?[(（].{0,10}[)）])?$|^お?(みそ汁|味噌汁)$|^ランチスープ$|^ランチ\)スープ |^青菜.{0,6}炒め$|タリエーレ$|^なすとほうれん草のおろし和え$")
+
+
 # 朝食やランチの欄に入っていても、それだけでは食事にならないもの
 DESSERT = re.compile(r"パフェ|(?<!ホット)(?<!パン)ケーキ|ヨーグルト|プリン|ゼリー|ガトー|白玉|シャーベット|シナモンロール|あんぱん|(フルーツ|りんご)ワッフル")
 ASIDE = re.compile(r"^【(サイドオーダー|選べるメイン|おかず単品)|^MOおかわり|カプレーゼ$|カレーパン$|^\d個カキフライ$|^ローストチキン\d個$|"
@@ -582,6 +586,8 @@ def convert(chain, table):
         p.update({k: p.get(k, 0) | v for k, v in q.items()})
         x &= ~u
         g = res[0].lower() if res[0] in ("K", "M") else kid(res[1]) if res[0] == "k" else meal_or_not(res[1]) if res[0] == "m" and chain not in SUSHI else res[0]
+        if g in ("m", "k") and PLAIN.search(res[1]):
+            g = "s"
         if g == "s" and SAUCE_ONLY.match(res[1]):
             g = "c"
         out.append({"n": res[1], "g": g, "t": res[2], "a": res[3], "u": u, "x": x, "p": p, "size": res[4] if len(res) > 4 else "", "fry": len(res) > 5 and res[5], "r": res[6] if len(res) > 6 else [], "b": res[7] if len(res) > 7 else 0,
