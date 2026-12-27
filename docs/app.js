@@ -269,16 +269,21 @@
   const dishOf = (s) => (s.d || []).map((i) => SP.dish[i]).filter(([, a]) => !a || !(bitsOf(a.split("・")) & mask)).sort((a, b) => (a[2] === 1) - (b[2] === 1));
   // info=案内がある店（tier 0:主なアレルゲンを使わない料理や、抜く対応 1:選んだ品目のどれかに合う品か、表 2:相談）、guess=メニューや種類から見た候補、ask=頼めるものが分からない店（s.q は種類のほかに手がかりのない店）
   // out=選んだ品目が、ほとんどの料理に入る種類の店（ラーメンなど）。メニューにほかの料理があれば候補にする（menu）。weak=案内はあるが、合う料理が少なそうな店
+  // bar=選んだ品目のうち、そのアレルギーには対応できないと書かれているもの（相談や、抜く対応の案内は使えない）。due=アレルギーのことを、いつまでに伝えるか
   function fit(s) {
     if (fits.has(s)) return fits.get(s);
     const g = GUIDE[s.g], out = !g.ok || !!(bitsOf(g.no) & mask), dish = dishOf(s), main = dish.some((x) => !x[2]), menu = main || (!out && dish.some((x) => x[2] === 2));
-    const says = [...(s.e || "")].filter((k) => !TOLD[k].f || bitsOf(TOLD[k].f) & mask);
-    const big = says.some((k) => TOLD[k].big);
-    const v = says.length ? { kind: "info", says, out, menu, weak: out && !big && !main, tier: says.some((k) => k === "S" || k === "A") ? 0 : big || says.includes("T") ? 1 : 2 } : (out || s.q) && !(g.ok && main) ? { kind: "ask", out, tier: 3 } : { kind: "guess", out, menu, tier: menu ? 0 : 1 };
+    const bar = [...(s.x || "")].map((k) => ({ W: "小麦", E: "卵", M: "乳" })[k]).filter((a) => a && BIT[a] & mask);
+    const says = [...(s.e || "")].filter((k) => (!TOLD[k].f || bitsOf(TOLD[k].f) & mask) && !(bar.length && "SAPQ".includes(k)));
+    const big = says.some((k) => TOLD[k].big), due = s.b != null && says.some((k) => "SAPQ".includes(k)) ? s.b : null;
+    const tier = says.some((k) => k === "S" || k === "A") ? 0 : big || says.includes("T") ? 1 : 2;
+    const v = says.length ? { kind: "info", says, out, menu, bar, due, weak: out && !big && !main, tier: Math.max(tier, bar.length || due ? 2 : due === 0 ? 1 : 0) }      // 前もって伝えないといけない店は、すぐ行ける店のうしろへ
+      : bar.length || ((out || s.q) && !(g.ok && main)) ? { kind: "ask", out, bar, tier: 3 } : { kind: "guess", out, menu, tier: menu ? 0 : 1 };
     fits.set(s, v);
     return v;
   }
 
+  const before = (n) => (n === 1 ? "前日" : n % 7 ? `${n}日前` : `${n / 7}週間前`), dueText = (n) => (n ? `${before(n)}までに連絡` : "前もって連絡"), barText = (v) => `${label(v.bar)}アレルギーは対応外`;
   // その種類のお店の、多くの料理に入る品目（選んだものだけ）
   const often = (s) => names(bitsOf(GUIDE[s.g].no || []) & mask);
 
@@ -680,10 +685,11 @@
     const g = GUIDE[s.g], v = fit(s), plus = [...(s.f || "")].map((k) => PLUS[k]);
     return button({ className: "card", on: { click: () => openSpot(s, { d }) } }, bit(s, v),
       el("span", { className: "nm" }, s.name), el("span", { className: "km" }, kmText(d)),
-      v.kind === "info" ? el("span", { className: "dish tags" }, v.says.slice(0, 3).map((k) => el("em", { className: TOLD[k].big ? "kid" : "say" }, TOLD[k].s || TOLD[k].t)))
+      v.kind === "info" ? el("span", { className: "dish tags" }, v.due != null ? el("em", {}, dueText(v.due)) : null, v.says.slice(0, v.due != null ? 2 : 3).map((k) => el("em", { className: TOLD[k].big ? "kid" : "say" }, TOLD[k].s || TOLD[k].t)))
+        : v.kind === "ask" && v.bar.length ? el("span", { className: "dish care-t" }, barText(v))
         : v.kind === "ask" ? el("span", { className: "dish yet" }, seal("ask"), often(s).length ? `${label(often(s))}を使う料理が多い種類` : null)
         : el("span", { className: "dish yet" }, seal("guess"), (v.menu ? dishOf(s).slice(0, 4).map(([t]) => t.replace(/・.*/, "")) : g.ok.map((t) => t.replace(/（.*?）/g, ""))).join("、")),
-      el("span", { className: "etc" }, el("span", {}, g.t), v.kind === "guess" ? el("span", {}, v.menu ? (s.m ? "紹介記事の料理から" : "サイトのメニューから") : "お店の種類から") : null, plus.length ? el("span", {}, plus.slice(0, 2).join("・")) : null));
+      el("span", { className: "etc" }, el("span", {}, g.t), v.kind === "info" && v.bar.length ? el("span", { className: "care-t" }, barText(v)) : null, v.kind === "guess" ? el("span", {}, v.menu ? (s.m ? "紹介記事の料理から" : "サイトのメニューから") : "お店の種類から") : null, plus.length ? el("span", {}, plus.slice(0, 2).join("・")) : null));
   }
   const spotCards = (list) => el("ul", { className: "cards" }, list.map((x) => el("li", {}, spotCard(x))));
 
@@ -1212,6 +1218,12 @@
   // 同じチェーンの、近い店（いま開いている店は除く）
   const branches = (c, s) => c.stores.filter((x) => x !== s).map((x) => [km(origin, x), x]).filter((x) => x[0] <= 30).sort((a, b) => a[0] - b[0]).slice(0, 8);
 
+  // お店の案内に付いている条件。対応していない品目、いつまでに伝えるか、症状が重い人のこと
+  const limits = (s, v) => [
+    v.bar.length ? [barText(v), `${label(v.bar)}アレルギーへの対応は、できない、または難しいと書かれています。`] : null,
+    v.due ? [dueText(v.due), `アレルギーのことは、利用する日の${before(v.due)}までに伝えるように書かれています。それよりあとだと、対応してもらえないことがあります。`]
+      : v.due === 0 ? [dueText(0), "当日に伝えても、対応できない、または難しいことがあると書かれています。予約のときに伝えてください。"] : null,
+    (s.x || "").includes("h") ? ["症状が重いとき", "症状が重い人への対応は、できない、または断ることがあると書かれています。"] : null].filter(Boolean);
   // チェーン以外のお店のページ
   function drawSpot(s, d) {
     const g = GUIDE[s.g], v = fit(s), info = v.kind === "info", want = names(mask), nuts = NUTS.every((a) => want.includes(a));
@@ -1220,11 +1232,14 @@
     if (info) {
       const told = v.says, some = told.some((k) => "WENMVPwv".includes(k)), open = told.some((k) => !TOLD[k].f), left = want.filter((a) => !told.some((k) => TOLD[k].f && k !== "K" && TOLD[k].f.includes(a)));
       body.push(el("section", { className: "box yes" }, el("h2", {}, "お店の案内"),
-        el("ul", { className: "told" }, told.map((k) => el("li", {}, el("b", {}, TOLD[k].t), el("span", {}, TOLD[k].long)))),
+        el("ul", { className: "told" }, [...limits(s, v), ...told.map((k) => [TOLD[k].t, TOLD[k].long])].map(([t, long]) => el("li", {}, el("b", {}, t), el("span", {}, long)))),
         left.length && !told.includes("S") && (some || !open) ? el("p", { className: "note" }, `${label(left)}を使わない品があるかは、確かめられていません。お店に聞いてください。`) : null,
         s.u ? el("a", { className: "link", href: s.u, target: "_blank", rel: "noopener" }, "書かれているページを開く", icon("out")) : null));
     }
-    if (v.kind === "ask") {
+    if (v.kind === "ask" && v.bar.length) {
+      body.push(el("section", { className: "box" }, el("h2", {}, barText(v)), el("p", {}, limits(s, v)[0][1]),
+        s.u ? el("a", { className: "link", href: s.u, target: "_blank", rel: "noopener" }, "書かれているページを開く", icon("out")) : null));
+    } else if (v.kind === "ask") {
       const many = often(s);
       body.push(el("section", { className: "box" }, el("h2", {}, "アレルギーの情報はまだありません"),
         el("p", {}, many.length ? `${g.t}は、${label(many)}を使う料理が多い種類のお店です。使わない料理があるかは、お店に聞いてください。` : "お店のサイトや紹介記事に、アレルギーのことは見つかっていません。頼めるものがあるかは、お店に聞いてください。")));
@@ -1256,7 +1271,9 @@
         el("div", { className: "who" }, bit(s, v, "big"), el("div", {}, el("h1", { id: "shopName", tabIndex: -1, className: slim(s.name) }, ...words(s.name)),
           el("p", {}, el("span", {}, g.t), el("span", {}, `${origin.label === "この範囲" ? "地図の中心" : origin.label}から${kmText(d)}`))),
           button({ className: "x", "aria-label": "閉じる", on: { click: back } }, icon("close")),
-          el("p", { className: `stand ${kindOf(v)}` }, seal(kindOf(v)), v.kind === "ask" ? null : el("span", {}, v.kind === "guess" ? "原材料は未確認" : v.weak ? "合う料理は少なそう" : "くわしくはお店に確認")))),
+          v.kind === "ask" && v.bar.length ? el("p", { className: "stand care" }, barText(v))
+            : el("p", { className: `stand ${kindOf(v)}` }, seal(kindOf(v)), v.kind === "ask" ? null : v.kind === "info" && (v.bar.length || v.due) ? el("span", { className: "care-t" }, v.bar.length ? barText(v) : dueText(v.due))
+                : el("span", {}, v.kind === "guess" ? "原材料は未確認" : v.weak ? "合う料理は少なそう" : "くわしくはお店に確認")))),
       el("div", { className: "scroll" },
         acts([["route", "経路", route(s), "Googleマップで経路を見る"], ["map", "Googleマップ", onMap(`${s.name} ${s.city}`), "Googleマップで見る"], s.tel && ["tel", "電話", `tel:${s.tel}`, "電話をかける"], site ? ["out", "サイト", site, "お店のサイト"] : s.r && ["out", "紹介記事", s.r, "お店の紹介記事"]]),
         plus.length ? el("p", { className: "plus" }, "サイトに書かれていたこと：", plus.join("・")) : null,
@@ -1326,7 +1343,7 @@
       el("ul", { className: "legend" },
         li(disc("f", "ok"), "公式の原材料の表で、選んだものを使っていない食事を確かめられたチェーン。カフェは、デザートも入れて見ています。", "確認ずみ"),
         li(disc("noodle", "care"), "公式の表で、使っていない食事はあるけれど、どれも注意つきのチェーン。「確認ずみ」の一覧に入っています。", "注意つき"),
-        li(disc("rice", "info"), "お店のサイトなどに、アレルギーやグルテンフリーのことが書かれているお店。押すと、書かれていることと、そのページを見られます。", "案内あり"),
+        li(disc("rice", "info"), "お店のサイトなどに、アレルギーやグルテンフリーのことが書かれているお店。押すと、書かれていることと、そのページを見られます。前もって連絡が必要なお店には、いつまでかを出しています。", "案内あり"),
         li(disc("fish", "guess"), "点線のわくで、絵の色がうすいお店。料理の種類や、サイトのメニューから見て、頼めるものがありそうというだけです。原材料は調べていないので、必ずお店で聞いてください。", "推測"),
         li(disc("c", "ask"), "わくも印もない小さな絵は、まだ情報のないお店と、選んだ品目を使う料理が多い種類のお店。地図を大きくしたときと、名前で探したときに出ます。", "情報なし"),
         li(disc("noodle", "weak"), "アレルギーの表や案内はあるけれど、選んだ品目を使う料理が多い種類のお店。「案内あり」の一覧の下にまとめています。"),

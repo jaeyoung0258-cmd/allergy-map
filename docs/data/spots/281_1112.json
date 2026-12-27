@@ -85,7 +85,7 @@
 [35.2319,139.1013,"中村家",5,2],
 [35.2319,139.111,"洋食屋木のぴーHouse",25,2,"0460855156"],
 [35.2321,139.1012,"焼肉Rock",0,2],
-[35.2321,139.1022,"料理茶屋 花さがみ",7,2,"0460855160",{"e":"ATV","u":"https://www.kajikaso.co.jp/news/topics/8263/","w":"http://www.kajikaso.co.jp/hanasagami/hanasagami.html","d":[2],"f":"kzr"}],
+[35.2321,139.1022,"料理茶屋 花さがみ",7,2,"0460855160",{"e":"ATV","u":"https://www.kajikaso.co.jp/news/topics/8263/","w":"http://www.kajikaso.co.jp/hanasagami/hanasagami.html","d":[2],"f":"kzr","b":7}],
 [35.2322,139.1021,"喜之助",7,2,"0460838838",{"w":"https://www.kinosuke.co.jp","d":[2,5,6,13]}],
 [35.2322,139.1017,"日清亭",18,2,"0460855244",{"w":"http://www.hakone-yumoto.com/"}],
 [35.2322,139.1029,"808 Monsmare",23,2,"08027880808",{"w":"https://808monsmare.com/"}],
@@ -116,10 +116,10 @@
 [35.2443,139.02,"大涌谷 駅食堂",7,2],
 [35.2444,139.0581,"鮨 みやふじ",5,2,"0460822139"],
 [35.2445,139.0593,"箱根そば曽我の家本店",15,2,"0460822026"],
-[35.2445,139.0596,"Bakery & Sweets Picot",29,2,"0460825541",{"e":"TQV","u":"https://www.fujiyahotel.jp/news/allergy.html","w":"https://www.fujiyahotel.jp/meal/kikkaso/index.html","d":[11,15,16],"f":"r"}],
+[35.2445,139.0596,"Bakery & Sweets Picot",29,2,"0460825541",{"e":"TQV","u":"https://www.fujiyahotel.jp/news/allergy.html","w":"https://www.fujiyahotel.jp/meal/kikkaso/index.html","d":[11,15,16],"f":"r","b":3}],
 [35.2447,139.0585,"La Bazza",22,2],
 [35.2447,139.0514,"彫刻の森ダイニング",22,2,"0460821141",{"e":"Q","u":"https://www.hakone-oam.or.jp/restaurantsandshops/dining","w":"http://www.hakone-oam.or.jp/facility/?id=19","f":"k"}],
-[35.2453,139.0585,"菊華荘",7,2,"0460822211",{"e":"TQV","u":"https://www.fujiyahotel.jp/news/allergy.html","w":"https://www.fujiyahotel.jp/meal/kikkaso/index.html","d":[11,15,16],"f":"r"}],
+[35.2453,139.0585,"菊華荘",7,2,"0460822211",{"e":"TQV","u":"https://www.fujiyahotel.jp/news/allergy.html","w":"https://www.fujiyahotel.jp/meal/kikkaso/index.html","d":[11,15,16],"f":"r","b":3}],
 [35.2458,139.0511,"かっ平寿司",5,2,"0460823278",{"w":"http://www.hakone-kappei.com"}],
 [35.246,139.0511,"麦とろ専門店 たむや",8,2,"0460872170"],
 [35.2463,139.0506,"香華",18,2,"0460876580"],
@@ -131,5 +131,5 @@
 [35.2493,139.0467,"そば処かつまた",15,2,"0460822852"],
 [35.2495,139.045,"ITOH DINING by NOBU",2,2,"0460838209",{"w":"https://itoh-dining.co.jp/publichouse/","d":[2]}],
 [35.2495,139.048,"鮨・天麩羅風月",5,2,"0460861333"],
-[35.25,139.0496,"十邑",7,2,"0460838860",{"e":"ATQ","u":"https://gora-karaku.orixhotelsandresorts.com/allergy/","w":"https://www.gora-karaku.jp/dining/#restaurants__tomura","f":"z"}]
+[35.25,139.0496,"十邑",7,2,"0460838860",{"e":"ATQ","u":"https://gora-karaku.orixhotelsandresorts.com/allergy/","w":"https://www.gora-karaku.jp/dining/#restaurants__tomura","f":"z","b":0,"x":"h"}]
 ]}

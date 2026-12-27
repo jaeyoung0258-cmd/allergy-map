@@ -185,8 +185,8 @@
 [35.1018,139.0774,"Leone Nove Ristorante In Atami",22,3,"0557280111",{"w":"https://leone9.com"}],
 [35.1018,139.0773,"米と魚熱海店",4,3,"0557526820",{"w":"http://atami-kometosakana.com/"}],
 [35.1019,139.0768,"我旬",7,3,"0557834141"],
-[35.1019,139.0732,"松嘉庵",0,3,"0557818137",{"e":"AQ","u":"https://www.atami-taikanso.com/faq/faq_meal/","w":"http://www.atami-taikanso.com","f":"z"}],
-[35.1019,139.0813,"レストラン・ランコントル",25,3,"0557852000",{"e":"AQV","u":"https://atami.kkr.or.jp/faq/","w":"https://www.kkr-atami.gr.jp/dishes","d":[6,8],"f":"kr"}],
+[35.1019,139.0732,"松嘉庵",0,3,"0557818137",{"e":"AQ","u":"https://www.atami-taikanso.com/faq/faq_meal/","w":"http://www.atami-taikanso.com","f":"z","b":0}],
+[35.1019,139.0813,"レストラン・ランコントル",25,3,"0557852000",{"e":"AQV","u":"https://atami.kkr.or.jp/faq/","w":"https://www.kkr-atami.gr.jp/dishes","d":[6,8],"f":"kr","x":"W"}],
 [35.1021,139.0773,"和味逸品おまぜ",4,3,"0557851570"],
 [35.1021,139.0768,"磯丸熱海平和通り店",5,3,"0557834144",{"w":"https://isomaru-sushi.jp"}],
 [35.1021,139.077,"和食処こばやし",7,3,"0557811686"],
@@ -230,6 +230,6 @@
 [35.1094,139.0753,"二條新町 そばの坊",15,3,"0557842777",{"w":"http://www.sobanobou.com"}],
 [35.1114,139.0851,"木むらそば店",15,3,"0557802314"],
 [35.1124,139.0833,"コマツ屋製麺所",17,3],
-[35.1129,139.0876,"星野リゾート 界熱海別館ヴィラ・デル・ソル",24,3,"0557802020",{"e":"Q","u":"https://hoshinoresorts.com/ja/sp/faq/hotelinfo/","w":"http://kai-atami.jp/","f":"r"}],
+[35.1129,139.0876,"星野リゾート 界熱海別館ヴィラ・デル・ソル",24,3,"0557802020",{"e":"Q","u":"https://hoshinoresorts.com/ja/sp/faq/hotelinfo/","w":"http://kai-atami.jp/","f":"r","b":5}],
 [35.1143,139.0827,"魚久",4,3,"0557801343",{"w":"https://uokyu.jimdofree.com"}]
 ]}
