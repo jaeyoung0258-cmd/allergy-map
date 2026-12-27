@@ -121,7 +121,10 @@ def chikuya(tmp):
         time.sleep(.6)
         if ul is None:
             raise ValueError(f"「特定原材料等」がありません: {n}")
-        t.add(ALL28, name=re.sub(r"^＜.*?＞", "", n), cat=c, marks={a: "●" for li in ul.find_all("li") for a in listed(re.sub(r"[(（]魚介類[)）]", "", flat(li)))})
+        al = [flat(li) for li in ul.find_all("li") if flat(li)]
+        marks = {a: "●" for x in al for a in listed(re.sub(r"[(（]魚介類[)）]", "", x))}
+        # 欄が空の商品がある（肉じゃがなど）。「使っていない」のか書かれていないだけなのか分からないので、不明にする
+        t.add(ALL28, name=re.sub(r"^＜.*?＞", "", n), cat=c, marks=marks if al else {a: "不明" for a in ALL28})
     return t
 
 

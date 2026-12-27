@@ -173,6 +173,7 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 .tabs::-webkit-scrollbar { display: none; }
 .tabs.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }          /* 右に続きがあるとき */
 .tabs button { position: relative; flex: none; min-height: 38px; padding: 0 15px; border-radius: 19px; background: var(--wash); font-size: .9rem; font-weight: 600; white-space: nowrap; touch-action: pan-x; }
+.scroll .tabs, .scroll .tabs button { touch-action: pan-x pan-y; }                          /* 一覧の中にある列は、そこから指を動かしても一覧を送れるように */
 .tabs button::after { content: ""; position: absolute; inset: -5px -2px; }                  /* 指で押せる範囲を48pxに広げる */
 .tabs button[aria-pressed="true"] { background: var(--pick); color: var(--pick-ink); box-shadow: inset 0 0 0 2px var(--fill); font-weight: 700; }
 .tabs button:active { opacity: .7; }
@@ -180,7 +181,8 @@ input::-webkit-search-cancel-button, input::-webkit-search-decoration { display:
 #genres svg { width: 24px; height: 24px; margin-left: -4px; }
 
 /* ---- 一覧 ---- */
-.wait { padding: 36px 16px; text-align: center; color: var(--sub); }
+.wait { padding: 36px 16px; text-align: center; text-wrap: balance; color: var(--sub); }
+.wait + .mid { margin-top: -20px; text-align: center; }
 .wait button { margin-top: 14px; }
 .lhead { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 2px 0 6px; }
 .lhead h2 { flex: 1 1 auto; font: 900 1.26rem/1.3 var(--display); }

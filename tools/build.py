@@ -608,8 +608,14 @@ DOUBT = {
 }
 
 
+PLUS = re.compile(r"^(?:【[^】]*】)?\(?(?:単品)?(?:トッピング|追加)|\d段追加$|^替え?玉|追い(?:シャリ|飯)|へ変更$")      # ほかの料理に足すもの。これだけでは食事にならない
+
+
 def finish(chain, rows, fry_mode):
     """揚げ油とそばの注意を足し、サイズ違いなどの重複をまとめる。"""
+    for r in rows:
+        if r["g"] == "m" and PLUS.search(r["n"]):
+            r["g"] = "s"
     for pat, al in more.CHAINS.get(chain, {}).get("doubt", []) + DOUBT.get(chain, []):      # 公式の表の中で印が食いちがっていて、書きもれが疑われる品
         hit = [r for r in rows if re.search(pat, r["n"])]
         for r in hit:

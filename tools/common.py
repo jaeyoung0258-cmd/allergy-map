@@ -27,6 +27,7 @@ ALIAS.update({
 IGNORED = {"魚介類": "魚介類", "まつたけ": "まつたけ", "松茸": "まつたけ", "マツタケ": "まつたけ"}
 DASH = set("-ー－―−–—‐ｰ×")
 
+SEEN = []                                               # いま読んでいるチェーンで開いたもの（URL・種類・先頭の5バイト）。update.py が「公式の表」のリンクに使う
 session = requests.Session()
 session.headers.update({"User-Agent": "Mozilla/5.0 (compatible; allergy-map-family-app/0.1)", "Accept-Language": "ja"})
 
@@ -38,6 +39,7 @@ def get(url, path=None, tries=3, **kw):
         try:
             r = session.get(url, timeout=60, **kw)
             r.raise_for_status()
+            SEEN.append((url, (r.headers.get("content-type") or "").split(";")[0].strip().lower(), bytes(r.content[:5])))
             if path:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 open(path, "wb").write(r.content)

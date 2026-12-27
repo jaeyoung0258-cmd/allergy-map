@@ -14,8 +14,11 @@ import tempfile
 import traceback
 
 import build
+import common
 import extra_sources
 import more_sources
+import names
+import sanity
 import shop_sources
 import sources
 import wide_sources
@@ -43,10 +46,21 @@ def problem(old, new, unknown):
             return sum(1 for r in c["menus"] if r["u"]) / len(c["menus"])
         if abs(rate(old) - rate(new)) > 0.2:
             return "印の付いた商品の割合が大きく変わりました"
+        (a, p), (b, q) = sanity.odd(old), sanity.odd(new)      # 料理の名前と印が合わない品。列がずれて読めたときに増える
+        if b - a > 4 and b / q > a / max(p, 1) + 0.08:
+            return f"料理の名前と印が合わない品が増えました（{a}→{b}品）"
     bad = sum(v for k, v in unknown.items() if k not in build.NO_INFO)
     if bad > n * 0.1:
         return f"知らない記号が多すぎます: {dict(unknown)}"
     return ""
+
+
+def document(url):
+    """公式の表そのもの（PDFか画像、または別のページ）が1つだけなら、その場所。「公式の表」のボタンで、途中のページをはさまずに開けるようにする。"""
+    seen = list(dict.fromkeys(common.SEEN))
+    files = list(dict.fromkeys(u for u, kind, head in seen if head.startswith(b"%PDF") or kind.startswith("image/")))
+    d = files[0] if len(files) == 1 else seen[0][0] if not files and len(seen) == 1 and "html" in seen[0][1] else ""
+    return "" if d == url else d
 
 
 def write(chains, today):
@@ -54,7 +68,7 @@ def write(chains, today):
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     text = '{"v":2,"fetched":"%s","allergens":%s,"chains":[' % (today, json.dumps(CANON, ensure_ascii=False))
     for i, c in enumerate(chains):
-        meta = {k: v for k, v in c.items() if k != "menus"}
+        meta = {**{k: v for k, v in c.items() if k not in ("yomi", "kind", "menus")}, **names.words(c["id"])}
         text += (",\n" if i else "\n") + json.dumps(meta, ensure_ascii=False, separators=(",", ":"))[:-1] + ',"menus":[\n'
         text += ",\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in c["menus"]) + "\n]}"
     text += "\n]}\n"
@@ -79,8 +93,11 @@ def main():
                     continue
                 slow = True
             try:
+                common.SEEN.clear()
                 table = SOURCES[cid](tmp)
                 new, unknown = build.chain_json(cid, table, table.fetched or today)
+                if d := document(new["url"]):
+                    new = {**{k: v for k, v in new.items() if k != "menus"}, "doc": d, "menus": new["menus"]}
                 why = problem(old.get(cid), new, unknown)
                 if why:
                     raise ValueError(why)
