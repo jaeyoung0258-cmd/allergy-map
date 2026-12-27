@@ -232,7 +232,7 @@
 
   // ---- チェーン以外のお店 --------------------------------------------------
   // 全国で18万件ほどあるので、地図のマス目ごとのファイルを、見ているところの分だけ読む。店の多いマス目は、さらに4つに分けてある
-  let SP = null, wait = 0;
+  let SP = null, wait = 0, coming = 0;           // coming: 届くのを待っているファイルの数
   const cells = new Map();                       // "277_1102" や "285_1118_2" → 店の並び（読み込み中と読めなかったものは空）
   function files(y0, y1, x0, x1) {
     const n = SP.cell, out = [];
@@ -247,15 +247,17 @@
   const sum = (l) => l.reduce((a, x) => a + x[1], 0);
   function loadCell(k) {
     cells.set(k, []);
+    coming++;
     return fetch(`data/spots/${k}.json${ver()}`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then((d) => cells.set(k, d.s.map(([lat, lon, name, g, ci, tel, x]) => ({ lat, lon, name, g: GUIDE[SP.genre[g]] ? SP.genre[g] : "other", city: d.c[ci], tel: tel || "", ...x }))))
-      .catch(() => setTimeout(() => cells.delete(k), 60000));                // 電波がないとき。少しおいて取り直せるようにする
+      .catch(() => setTimeout(() => cells.delete(k), 60000))                 // 電波がないとき。少しおいて取り直せるようにする
+      .then(() => { coming--; });
   }
   // 範囲の中の店を返す。まだ読んでいないファイルは読み始めて、届いたら描き直す
   function spotsIn(list) {
     const out = [], wants = [];
     for (const [k] of list) if (cells.has(k)) for (const s of cells.get(k)) out.push(s); else wants.push(k);
-    if (wants.length) Promise.all(wants.map(loadCell)).then(() => { clearTimeout(wait); wait = setTimeout(() => { drawPins(); if (seeking) drawFound(); else if (!now) drawList(); }, 30); });
+    if (wants.length) Promise.all(wants.map(loadCell)).then(() => { clearTimeout(wait); wait = setTimeout(() => { refit(); drawPins(); if (seeking) drawFound(); else if (!now) drawList(); }, 30); });
     return out;
   }
   const box = (o, r) => { const dy = r / 111, dx = dy / Math.cos((o.lat * Math.PI) / 180); return [o.lat - dy, o.lat + dy, o.lon - dx, o.lon + dx]; };
@@ -471,14 +473,26 @@
     const p = map.project([o.lat, o.lon], zoom).add([0, map.getSize().y / 2 - midY()]);
     map.setView(map.unproject(p, zoom), zoom, { animate: slide && !CALM });
   }
-  // 食事のあるお店が3つほど入る広さにする
+  // 食事のあるお店が3つほど入る広さにする。それが遠い町では、まわりのお店が見えるところまで近づける
+  let settle = null, turning = false;            // settle: 場所を決めたとき、まわりのお店がまだ届いていなければ、その場所。届いたら広さを合わせ直す（地図に触れたあとや、届くのが遅かったときは動かさない）
   function fitZoom(o) {
+    settle = null;
     if (!S || !mask) return 14;
-    const d = within(S, o, 20).filter((x) => inGenre(x.s.c) && sure(x.s)).map((x) => x.d).sort((a, b) => a - b);
-    if (!d.length) return 12;
-    const px = Math.min(map.getSize().x / 2, midY() - topY() * 0.6) - 26, m = (d[Math.min(2, d.length - 1)] * 1000) / Math.max(60, px);
-    return Math.max(12, Math.min(APP.fitZoom || 16, Math.floor(Math.log2((156543 * Math.cos((o.lat * Math.PI) / 180)) / m))));
+    const d = within(S, o, 20).filter((x) => inGenre(x.s.c) && sure(x.s)).map((x) => x.d).sort((a, b) => a - b), one = 156543 * Math.cos((o.lat * Math.PI) / 180);
+    const px = Math.max(60, Math.min(map.getSize().x / 2, midY() - topY() * 0.6) - 26), z = d.length ? Math.floor(Math.log2((one * px) / (d[Math.min(2, d.length - 1)] * 1000))) : 0;
+    if (z > 13) return Math.min(APP.fitZoom || 16, z);
+    const around = kind === "all" || kind === "guess" ? spotsNear(o, (px * one) / 2 ** 14 / 1000).filter(({ s }) => spotIn(s) && kindOf(fit(s)) !== "weak" && (kind === "all" || fit(s).kind === "guess")) : [];
+    if (coming) settle = { o, till: Date.now() + 4000 };
+    return around.length > (z === 13 ? 7 : 2) ? 14 : Math.max(12, z);
   }
+  function refit() {
+    if (!settle || turning || coming) return;
+    const { o, till } = settle, z = fitZoom(o);
+    if (!now && Date.now() < till && z !== map.getZoom()) aim(o, z);
+  }
+  map.on("zoomstart", () => { turning = true; });
+  map.on("zoomend", () => { turning = false; refit(); });
+  for (const t of ["pointerdown", "wheel"]) $("#map").addEventListener(t, () => { settle = null; }, { capture: true, passive: true });
 
   const kindOf = (v) => (v ? (v.weak ? "weak" : v.kind) : "guess");
   const bit = (s, v, cls) => disc(GUIDE[s.g].ic, kindOf(v), cls);      // チェーン以外の店
@@ -515,12 +529,12 @@
     if (z < 16) list = thin(list, 30);
     // 大きな駅の前のように店の多いところでは、カフェの絵を小さくして、食事の店を見つけやすくする
     const busy = genre === "all" && list.length > 30, minor = (s) => busy && s !== sel && !!s.c && s.c.genre === "c";
-    // チェーン以外は、数が多いので近づいたときだけ出す。情報のないお店は、「すべて」でいちばん近づいたとき
+    // チェーン以外は、数が多いので近づいたときだけ出す。情報のないお店は、「すべて」でいちばん近づいたとき（ほかのお店が少ない町では、もう少し手前から）
     const from = { all: { info: 12, guess: 14, ask: 16 }, chain: {}, info: { info: 10 }, guess: { guess: 13 } }[kind], cap = { info: 90, weak: 60, guess: 120, ask: 60 };
     const area = SP && z >= Math.min(...Object.values(from)) ? files(y0, y1, x0, x1) : [];
     if (area.length && sum(area) < 9000) {
-      const more = tidy(spotsIn(area).filter((s) => s !== sel && inside(s) && spotIn(s)).map((s) => ({ s, v: fit(s), k: kindOf(fit(s)) }))
-        .filter((x) => !(x.k === "weak" && kind === "all") && z >= from[x.v.kind]));
+      const all = spotsIn(area).filter((s) => s !== sel && inside(s) && spotIn(s)).map((s) => ({ s, v: fit(s), k: kindOf(fit(s)) })).filter((x) => !(x.k === "weak" && kind === "all")), shown = all.filter((x) => z >= from[x.v.kind]);
+      const more = tidy(kind === "all" && z > 13 && z < 16 && list.length + shown.length < 10 ? all : shown);
       list.push(...thin(more, z < 16 ? 30 : 12).filter((x) => cap[x.k]-- > 0));
     }
     if (now && now.spot) list.unshift({ s: sel, k: kindOf(fit(sel)) });
@@ -540,7 +554,7 @@
     for (const { s, k } of list) {
       const on = s === sel, chain = !!s.c, at = map.latLngToContainerPoint([s.lat, s.lon]);
       // 重なるとき。近づいているときは少しずらして置く（同じ建物の中の店も、これで見える）。だめなら小さく、それもだめなら出さない。近づけると出る
-      const full = far || minor(s) ? MINI : sizeOf(k), main = chain || kind !== "all", near = z > 15 && main;
+      const full = far || minor(s) ? MINI : sizeOf(k), main = chain || kind !== "all" || (k === "info" && z > 13), near = z > (main ? 15 : 16);
       const to = on ? [at.x, at.y, 29] : seat(at, full, near ? [1, 1.6, 2.2, 2.8].map((l) => l * full) : []) || (main && !far && seat(at, MINI, [8, 14]));
       if (!to) { unpin(s); continue; }
       const [x, y, r] = to;
@@ -871,7 +885,7 @@
     plWait = fetch(`data/places.json${ver()}`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
       const pre = d.pref.map(fold), city = d.city.map(fold), END = /(?:し|く|ちょう|まち|むら|そん)$/;
       PL = d.p.map(([name, k, p, c, lat, lon, yomi]) => {
-        const f = fold(name), cut = k === 1 ? f.replace(/^.*郡/, "") : f, y = (yomi || "").split(" ").map(fold).filter(Boolean);
+        const f = fold(name), cut = k === 1 ? f.replace(/^[^郡]+郡(?=.+[町村]$)/, "") : f, y = (yomi || "").split(" ").map(fold).filter(Boolean);
         return { name, k, sub: [d.pref[p], c < 0 ? "" : d.city[c]].join("").replace(k === 1 ? name : "\u0000", ""), lat, lon, f, same: [f, plain(f), cut, plain(cut)], y, z: k === 1 ? y.map((x) => x.replace(/^.*ぐん/, "").replace(END, "")) : y, full: pre[p] + (k === 1 || c < 0 ? "" : city[c]) + f };
       });
       if (seeking) drawFound();
@@ -1048,6 +1062,7 @@
     const post = /^〒?\d{3}-?\d{4}$/.test(v1.normalize("NFKC")), none = !out.length;
     if (none) {
       out.push(el("p", { className: "wait", role: "status" }, post ? "郵便番号では探せません。町や駅の名前を入れてください。" : `「${v1}」は見つかりませんでした。`));
+      if (!post) out.push(el("p", { className: "wait near" }, "チェーンのほかのお店は、いま見ている場所の近くだけを探しています。遠くのお店は、先に駅や町の名前で場所を選んでください。"));
       const like = q.length > 2 ? D.chains.map((c) => ({ c, at: nearest(c), n: close(c, q) })).filter((h) => h.n <= (q.length < 5 ? 1 : 2)).sort((a, b) => a.n - b.n || far(a) - far(b)).slice(0, 3) : [];
       if (like.length) out.push(el("h2", { className: "sec" }, "もしかして"), list(like));
     }
@@ -1327,7 +1342,7 @@
       el("p", { className: "note", style: "margin-top:8px" }, "工場の製造ラインの共用を公表していないチェーンでは、共用していても「注意」が付きません。"),
       el("p", { className: "note", style: "margin-top:8px" }, "品数は、いま頼めるものを数えています。朝・ランチ・夜だけのメニューは、その時間のときだけ入ります。時間の区切りは店によって少し違います。"),
       el("p", { className: "note", style: "margin-top:8px" }, "同じ油で揚げる料理に小麦や卵が入っているときは、フライドポテトなども「注意」にしています。しゃぶしゃぶなどの肉や野菜も、選んだものがどのだしにも入っているときは「注意」です。"),
-      el("p", { className: "note", style: "margin-top:8px" }, `チェーン以外のお店のサイトは${md(SP.date)}に読み取りました。サイトのないお店や、画像だけで案内しているお店は、見つけられていないことがあります。静岡県は、メニューのページまで読んで、ほかの県よりくわしく調べています。県の西部（浜松・磐田・袋井・掛川・菊川・御前崎・湖西・森町）は、営業許可の記録と地元の紹介記事も合わせて、個人のお店まで探しました。`),
+      el("p", { className: "note", style: "margin-top:8px" }, `チェーン以外のお店のサイトは${md(SP.date)}までに読み取りました。サイトのないお店や、画像だけで案内しているお店は、見つけられていないことがあります。静岡県は、メニューのページまで読んで、ほかの県よりくわしく調べています。県の西部（浜松・磐田・袋井・掛川・菊川・御前崎・湖西・森町）は、営業許可の記録と地元の紹介記事も合わせて、個人のお店まで探しました。愛知県の蒲郡・幸田・西尾・豊川も、商工会議所と観光協会の一覧や地元の紹介記事を合わせて、同じように探しています。`),
       el("h2", {}, "公式の表の更新日"),
       dates(`全国のお店（${D.chains.length - local.length}チェーン）`, D.chains.filter((c) => !local.includes(c))),
       dates(`静岡県のお店だけ（${local.length}チェーン）`, local),
