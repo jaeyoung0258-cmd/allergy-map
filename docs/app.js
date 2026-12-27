@@ -916,8 +916,8 @@
       const like = (t, w) => { let i = 0, n = 0; while (i < w.length) { let j = w.length; while (j > i && !t.includes(w.slice(i, j))) j--; if (j > i + 1) n += j - i; i = Math.max(j, i + 1); } return Math.round((n / w.length) * 10); };
       const l = d.map((x) => ({ t: x.properties.title.normalize("NFKC"), lat: x.geometry.coordinates[1], lon: x.geometry.coordinates[0] })).map((x) => { const f = fold(x.t); return { ...x, f, s: like(f, town), all: like(f, q), d: km(origin, x) }; })
         .filter((x) => x.s >= 7 && x.f.includes(town.slice(-2)) && !shown.includes(x.f)).sort((a, b) => b.all - a.all || b.s - a.s || a.d - b.d).slice(0, 6);
-      box.replaceChildren(...(l.length ? [el("h2", { className: "sec" }, "住所"), ...l.map((x) => placeRow(x.t, "", x.lat, x.lon))]
-        : [el("p", { className: "wait" }, shown.length ? "くわしい番地は見つかりませんでした。上の場所を選んでください。" : "この住所は見つかりませんでした。町の名前までにすると、見つかることがあります。")]));
+      box.replaceChildren(...(l.length ? [el("h2", { className: `sec${box.previousSibling ? "" : " first"}` }, "住所"), ...l.map((x) => placeRow(x.t, "", x.lat, x.lon))]
+        : [el("p", { className: "wait" }, shown.length ? "くわしい番地は見つかりませんでした。町の名前から選んでください。" : "この住所は見つかりませんでした。町の名前までにすると、見つかることがあります。")]));
     }).catch(() => { asked = null; box.replaceChildren(el("p", { className: "wait" }, "いまは住所で探せませんでした。駅や市の名前で試してください。")); });
   }
   function startSeek() {
@@ -1042,10 +1042,11 @@
       if (like.length) out.push(el("h2", { className: "sec" }, "もしかして"), list(like));
     }
     // 住所らしい言葉で「検索」を押したら、そのまま探す。ほかは、見つからないときにボタンを出す
-    if (asked && asked.v === v1) out.push(asked.box);
+    const put = (n) => (/\d/.test(v1) ? out.unshift(n) : out.push(n));          // 番地まで書いてあるときは、住所の結果をいちばん上に
+    if (asked && asked.v === v1) put(asked.box);
     else if (!typing && !post && v1.length > 2 && !other && (!places.length || /\d/.test(v1))) {
       const ask = () => { asked = { v: v1, box: el("div", {}) }; askAddress(v1, asked.box, places.map((x) => x.p.full)); return asked.box; };
-      if (enter && /[都道府県市区町村郡]|丁目|番地|\d/.test(v1)) out.push(ask());
+      if (enter && /[都道府県市区町村郡]|丁目|番地|\d/.test(v1)) put(ask());
       else { const b = button({ className: "plain under", on: { click: () => b.replaceWith(ask()) } }, `「${v1}」を住所として探す`); out.push(none ? el("div", { className: "mid" }, b) : b); }
     }
     box.replaceChildren(...[lackNote(whole), ...out].filter(Boolean));
