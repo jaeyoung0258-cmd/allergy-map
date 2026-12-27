@@ -1,7 +1,7 @@
 // メニューや店舗のデータは毎回新しいものを取りに行く。
 // 電波がないとき、3秒待っても届かないときは、前回保存したもので開く。いちど待たされたら、しばらくは待たずに保存したものを使う
 // （画面、プログラム、データと順に読むので、そのたびに待つと開くまでが長くなる）。届いた分は保存して、次に開くときに使う。
-const VERSION = "v17";                  // 書体やアイコンを作り直したときも上げる
+const VERSION = "v18";                  // 書体やアイコンを作り直したときも上げる
 const WAIT = 3000, REST = 20000;
 let weak = 0;                           // この時刻までは、電波が弱いとみなす
 const SHELL = ["./", "index.html", "style.css", "app.js", "guide.js", "pics.js", "vendor/leaflet.js", "vendor/leaflet.css", "fonts/maru.css",
