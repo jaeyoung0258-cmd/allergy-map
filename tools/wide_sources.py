@@ -1563,7 +1563,7 @@ ALL = {
     "chanpon": copied("chanpon", *CHANPON), "tenkaippin": copied("tenkaippin", *TENKAIPPIN), "kineya": copied("kineya", *KINEYA), "oraga": copied("oraga", *ORAGA),
     "nanas": nanas, "tengu": tengu, "kamadoya": kamadoya, "manneken": manneken,
     "shirokuc": shiroku_at("shirokuc", "ohitsu_allergyC", {"白だし"}, "4"), "shirokud": shiroku_at("shirokud", "ohitsu_allergyD", {"白だし"}, "4"), "tempra": shiroku_at("tempra", "tempra_allergy", set(), "2"),
-    "ishigamaya": sheet("ishigamaya", "https://kichiri.co.jp/sp/allergen/e-ishigama.pdf", 0, n=9),
+    "ishigamaya": sheet("ishigamaya", "https://www.kichiri.co.jp/allergen/e-ishigama.pdf", 0, n=9),
     "heartbread": heartbread,
     "sakura": lambda tmp: colo(pdf(tmp, "sakura", link_for("https://www.tonkatsu-sakura.jp/location/", "イオンモール浜松志都呂", r"allergen\.pdf")), r"確認日\s*:\s*" + SLASH),
     "ajisakura": lambda tmp: colo(pdf(tmp, "ajisakura", link_for("https://www.tonkatsu-sakura.jp/location/", "イオンモール浜松市野", r"allergen\.pdf")), r"確認日\s*:\s*" + SLASH),

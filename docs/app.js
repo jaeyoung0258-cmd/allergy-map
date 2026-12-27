@@ -38,6 +38,7 @@
   // 確かなものは塗りつぶしか実線、推測は点線にする
   const SIGN = { ok: TICK, care: WARN, info: INFO, weak: INFO, guess: RING.replace("/>", ' stroke-dasharray="3.4 2.07"/>') + line(WHAT), none: RING + line("M6.6 10h6.8") };
   const BADGE = { ...SIGN, guess: `<circle cx="10" cy="10" r="9.5" fill="#747b6c"/><path d="${WHAT}" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>` };
+  const FLAG = '<path d="M12 23.2c5.1-5.9 7.8-10 7.8-13.8a7.8 7.8 0 0 0-15.6 0c0 3.8 2.7 7.9 7.8 13.8z" fill="#34382f" stroke="#fff" stroke-width="1.4"/><circle cx="12" cy="9.3" r="3" fill="#fff"/>';      // 探した場所
   const ICON = {
     close: '<path d="M5 5l14 14M19 5 5 19"/>',
     route: '<path d="M5 20v-8a4 4 0 0 1 4-4h10M14.5 3.5 19 8l-4.5 4.5"/>',
@@ -461,7 +462,7 @@
   (APP.layer ? APP.layer(base, paint) : new Tiles(APP.tiles, base)).addTo(map);
   $("#credit").innerHTML = APP.credit;
   const pins = L.layerGroup().addTo(map), live = new Map();
-  let me = null;
+  let me = null, goal = null;                    // 現在地の点と、探した場所の印
 
   // 一覧に隠れていない部分の真ん中（縦の位置）。一覧を広げきっているときは、半分に戻したときの位置で考える
   const midY = () => (wide() ? H / 2 : (topY() + Math.max(edgeY, H * HALF)) / 2);
@@ -529,6 +530,12 @@
     // 空いている場所を、もとの位置から近い順に探す。moves は動かしてよい距離
     const seat = (p, r, moves) => [0, ...moves].flatMap((l) => (l ? [0, 1, 2, 3, 4, 5, 6, 7] : [0]).map((a) => [p.x + l * Math.cos((a * Math.PI) / 4), p.y + l * Math.sin((a * Math.PI) / 4), r])).find((q) => free(...q));
     const covered = (a) => text.some((q) => q.l < a.r && q.r > a.l && q.t < a.b && q.b > a.t) || set.some((q) => q.x + q.r > a.l && q.x - q.r < a.r && q.y + q.r > a.t && q.y - q.r < a.b);
+    if (goal) {                                                           // 探した場所の印もよける。名前は、お店の名前より先に置く
+      const p = map.latLngToContainerPoint([origin.lat, origin.lon]), node = goal.getElement().firstChild;
+      node.className = "pin goal";
+      set.push({ x: p.x, y: p.y - 17, r: 11 });
+      named.push({ node, w: half($("b", node).textContent), x: p.x, y: p.y - 16, r: 16 });
+    }
     if (z > 15 && origin.gps) { const p = map.latLngToContainerPoint([origin.lat, origin.lon]); set.push({ x: p.x, y: p.y, r: 9 }); }      // 現在地の点もよける
     for (const { s, k } of list) {
       const on = s === sel, chain = !!s.c, at = map.latLngToContainerPoint([s.lat, s.lon]);
@@ -570,15 +577,18 @@
     saved.origin = o;
     save();
     $("#list").scrollTop = 0;
-    if (zoom) aim(o, zoom);
     putMe(o);
+    if (zoom) aim(o, zoom);
     $("#area").hidden = true;
     findPref();
     drawList();
   }
   function putMe(o) {
     if (me) me.remove();
-    me = o.gps ? L.marker([o.lat, o.lon], { icon: L.divIcon({ className: "", html: '<div class="me"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, keyboard: false, zIndexOffset: 3000 }).addTo(map) : null;
+    if (goal) goal.remove();
+    const mark = (html, iconSize, zIndexOffset) => L.marker([o.lat, o.lon], { icon: L.divIcon({ className: "", html, iconSize }), interactive: false, keyboard: false, zIndexOffset }).addTo(map);
+    me = o.gps ? mark('<div class="me"></div>', [20, 20], 3000) : null;
+    goal = o.gps || /^(この範囲|前回の場所|現在地)$/.test(o.label) ? null : mark(el("div", { className: "pin goal" }, draw(FLAG, 24), el("b", {}, o.label.length > 13 ? `${o.label.slice(0, 12)}…` : o.label)), [0, 0], 2600);
     $("#here").classList.toggle("on", !!o.gps);
   }
 
@@ -708,7 +718,7 @@
       if (inGenre(x.s.c, x.s.p) && (!a || x.d < a.d)) by.set(x.s.c, x);
     }
     const rate = (x) => { const n = stat(x.s.c, x.s.p); return n.ok * 1000 + n.care; };
-    const away = (x) => x.d + (all && x.s.c.genre === "c" ? 6 : 0);      // 「すべて」では、カフェを食事の店より少しうしろに
+    const away = (x) => x.d + (all ? (x.s.c.genre === "c" ? 6 : 0) + (stat(x.s.c, x.s.p).tone === "care" ? 4 : 0) : 0);      // 「すべて」では、カフェと、注意つきの食事だけの店を少しうしろに
     const near = [...by.values()].sort((a, b) => (sort === "many" && kind === "chain" ? rate(b) - rate(a) : 0) || away(a) - away(b));
     const yes = near.filter((x) => sure(x.s)), no = near.filter((x) => !sure(x.s));
     // 案内ありは15km、候補は8km（少なければ20km）まで
@@ -1307,7 +1317,7 @@
         li(disc("noodle", "weak"), "アレルギーの表や案内はあるけれど、選んだ品目を使う料理が多い種類のお店。「案内あり」の一覧の下にまとめています。"),
         li(disc("b", "none"), "合う食事が見つからなかったチェーン。地図には出さず、「確認ずみ」の一覧の下にまとめています。選んだ品目が公式の表にないチェーンも同じです。")),
       el("p", { className: "note" }, "絵は、お店の料理の種類です。絵の料理が頼めるという意味ではありません。頼めるものは、お店を押して確かめてください。"),
-      el("p", { className: "note", style: "margin-top:8px" }, "お店が重なるところでは、絵が小さくなったり、隠れたりします。地図を拡大すると出てきます。大きな駅の近くのように店の多いところでは、カフェや甘いもののお店を小さめに出しています。"),
+      el("p", { className: "note", style: "margin-top:8px" }, "お店が重なるところでは、絵が小さくなったり、隠れたりします。地図を拡大すると出てきます。大きな駅の近くのように店の多いところでは、カフェや甘いもののお店を小さめに出しています。駅や施設を探したときは、その場所に黒い目印が付きます。"),
       el("h2", {}, "料理の印"),
       el("ul", { className: "legend" },
         li(mark(0), "公式の表で、原材料に使っていないとされているもの。"),
@@ -1482,6 +1492,7 @@
       const again = origin.gps;
       if (again) origin = { ...origin, gps: false, label: "前回の場所" };      // 現在地が取れるまでは、前に見た場所として出す
       apply();
+      putMe(origin);
       aim(origin, fitZoom(origin), false);
       if (again) locate();
       else if (APP.geo && navigator.permissions) navigator.permissions.query({ name: "geolocation" }).then((p) => { if (p.state === "granted") locate(); }, () => {});
